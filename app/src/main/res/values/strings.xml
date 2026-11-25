@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Manbaul Khairath</string>
+    <string name="college_arabic_title">المدرسة المنبع الخيرات</string>
+    <string name="college_tamil_title">மன்பஉல் கைராத் இஸ்லாமியக் கல்லூரி</string>
+    <string name="college_english_title">Manbaul Khairath Islamic College</string>
+    <string name="error_signin_config">Google Sign-In configuration missing.</string>
+    <string name="error_unexpected_credential">Unexpected sign-in credential.</string>
+    <string name="error_signin_failed">Sign in failed. Please try again.</string>
+    <string name="cd_madrasa_banner">Manbaul Khairath Islamic College courtyard illustration</string>
+    <string name="cd_student_avatar">Student profile avatar</string>
+    <string name="cd_empty_illustration">Quran stand illustration</string>
+</resources>

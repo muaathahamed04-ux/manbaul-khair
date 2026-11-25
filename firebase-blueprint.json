@@ -1,0 +1,324 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Parent or user account preferences and profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "preferredLanguage": { "type": "string", "enum": ["ta", "en"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "displayName", "email", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Verified teacher or administrator authorized to manage madrasa records.",
+      "type": "object",
+      "properties": {
+        "staffUid": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "designation": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffUid", "name", "email", "designation", "active", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student enrolled in Manbaul Khairath Islamic College.",
+      "type": "object",
+      "properties": {
+        "admissionNo": { "type": "string" },
+        "fullName": { "type": "string" },
+        "arabicName": { "type": "string" },
+        "tamilName": { "type": "string" },
+        "classLevel": { "type": "string" },
+        "section": { "type": "string", "enum": ["HIFZ", "KITAB", "NAZIRA", "ALIM"] },
+        "gender": { "type": "string", "enum": ["BOY", "GIRL"] },
+        "parentName": { "type": "string" },
+        "parentEmail": { "type": "string" },
+        "parentUid": { "type": "string" },
+        "parentPhone": { "type": "string" },
+        "ustadName": { "type": "string" },
+        "currentSurahOrBook": { "type": "string" },
+        "teacherUids": { "type": "array" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "admissionNo", "fullName", "classLevel", "section", "gender",
+        "parentName", "parentEmail", "parentUid", "parentPhone", "teacherUids",
+        "active", "createdAt", "updatedAt"
+      ]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily attendance status (PRESENT, ABSENT, LEAVE) for a student.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "parentUid": { "type": "string" },
+        "parentEmail": { "type": "string" },
+        "teacherUids": { "type": "array" },
+        "dateKey": { "type": "string" },
+        "status": { "type": "string", "enum": ["PRESENT", "ABSENT", "LEAVE"] },
+        "note": { "type": "string" },
+        "alertSent": { "type": "boolean" },
+        "markedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentId", "parentUid", "parentEmail", "teacherUids",
+        "dateKey", "status", "alertSent", "markedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "AcademicProgress": {
+      "title": "AcademicProgress",
+      "description": "Hifz, Kitab, Nazira, or academic lesson progress.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "parentUid": { "type": "string" },
+        "parentEmail": { "type": "string" },
+        "teacherUids": { "type": "array" },
+        "category": { "type": "string", "enum": ["HIFZ", "KITAB", "NAZIRA", "ACADEMIC"] },
+        "subjectOrSurah": { "type": "string" },
+        "currentLesson": { "type": "string" },
+        "qualityRating": { "type": "string", "enum": ["EXCELLENT", "GOOD", "NEEDS_PRACTICE"] },
+        "remarks": { "type": "string" },
+        "recordedDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentId", "parentUid", "parentEmail", "teacherUids",
+        "category", "subjectOrSurah", "currentLesson", "qualityRating", "recordedDate",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "ExamResult": {
+      "title": "ExamResult",
+      "description": "Term or weekly assessment exam marks and teacher remarks.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "parentUid": { "type": "string" },
+        "parentEmail": { "type": "string" },
+        "teacherUids": { "type": "array" },
+        "examTitle": { "type": "string" },
+        "subject": { "type": "string" },
+        "marksObtained": { "type": "integer" },
+        "maxMarks": { "type": "integer" },
+        "grade": { "type": "string" },
+        "teacherRemarks": { "type": "string" },
+        "examDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentId", "parentUid", "parentEmail", "teacherUids",
+        "examTitle", "subject", "marksObtained", "maxMarks", "grade", "examDate",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "HomeworkItem": {
+      "title": "HomeworkItem",
+      "description": "Daily homework, memorization, or revision task assigned to a student.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "parentUid": { "type": "string" },
+        "parentEmail": { "type": "string" },
+        "teacherUids": { "type": "array" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "homeworkType": { "type": "string", "enum": ["MEMORIZATION", "REVISION", "WRITTEN"] },
+        "status": { "type": "string", "enum": ["ASSIGNED", "COMPLETED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentId", "parentUid", "parentEmail", "teacherUids",
+        "title", "subject", "description", "dueDate", "homeworkType", "status",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "DisciplineRemark": {
+      "title": "DisciplineRemark",
+      "description": "Conduct, uniform, respect, or behavior remarks logged by teachers.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "parentUid": { "type": "string" },
+        "parentEmail": { "type": "string" },
+        "teacherUids": { "type": "array" },
+        "category": { "type": "string", "enum": ["CONDUCT", "UNIFORM", "RESPECT", "ACHIEVEMENT", "ATTENTION"] },
+        "title": { "type": "string" },
+        "notes": { "type": "string" },
+        "severity": { "type": "string", "enum": ["POSITIVE", "ADVISORY", "NEEDS_ATTENTION"] },
+        "recordedDate": { "type": "string" },
+        "recordedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentId", "parentUid", "parentEmail", "teacherUids",
+        "category", "title", "notes", "severity", "recordedDate", "recordedByName",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "FeeRecord": {
+      "title": "FeeRecord",
+      "description": "Monthly or term fee status and payment receipt record.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "parentUid": { "type": "string" },
+        "parentEmail": { "type": "string" },
+        "teacherUids": { "type": "array" },
+        "title": { "type": "string" },
+        "monthLabel": { "type": "string" },
+        "amount": { "type": "integer" },
+        "currency": { "type": "string" },
+        "status": { "type": "string", "enum": ["PAID", "PENDING", "OVERDUE"] },
+        "dueDate": { "type": "string" },
+        "paidDate": { "type": "string" },
+        "receiptNo": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentId", "parentUid", "parentEmail", "teacherUids",
+        "title", "monthLabel", "amount", "currency", "status", "dueDate",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "Notice": {
+      "title": "Notice",
+      "description": "Madrasa announcement, holiday notice, parent meeting, or event.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "titleTamil": { "type": "string" },
+        "body": { "type": "string" },
+        "bodyTamil": { "type": "string" },
+        "category": { "type": "string", "enum": ["HOLIDAY", "MEETING", "EVENT", "GENERAL"] },
+        "eventDate": { "type": "string" },
+        "urgent": { "type": "boolean" },
+        "visibility": { "type": "string", "enum": ["published"] },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "titleTamil", "body", "bodyTamil", "category", "eventDate",
+        "urgent", "visibility", "createdByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "MadrasaInfo": {
+      "title": "MadrasaInfo",
+      "description": "Official contact details, office hours, and address of Manbaul Khairath Islamic College.",
+      "type": "object",
+      "properties": {
+        "collegeName": { "type": "string" },
+        "arabicName": { "type": "string" },
+        "tamilName": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "emergencyPhone": { "type": "string" },
+        "email": { "type": "string" },
+        "officeHours": { "type": "string" },
+        "principalName": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "collegeName", "arabicName", "tamilName", "address", "phone",
+        "emergencyPhone", "email", "officeHours", "principalName", "visibility", "updatedAt"
+      ]
+    },
+    "LinkRequest": {
+      "title": "LinkRequest",
+      "description": "Parent request to link a student admission ID to their parent account.",
+      "type": "object",
+      "properties": {
+        "parentUid": { "type": "string" },
+        "parentEmail": { "type": "string" },
+        "parentName": { "type": "string" },
+        "parentPhone": { "type": "string" },
+        "admissionNo": { "type": "string" },
+        "studentName": { "type": "string" },
+        "note": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "parentUid", "parentEmail", "parentName", "parentPhone",
+        "admissionNo", "studentName", "status", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user preferences."
+    },
+    "/staff/{staffUid}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Verified teachers and administrators."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Enrolled madrasa students."
+    },
+    "/students/{studentId}/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily student attendance records."
+    },
+    "/students/{studentId}/progress/{progressId}": {
+      "schema": { "$ref": "#/entities/AcademicProgress" },
+      "description": "Hifz, Kitab, and academic progress entries."
+    },
+    "/students/{studentId}/exams/{examId}": {
+      "schema": { "$ref": "#/entities/ExamResult" },
+      "description": "Student exam marks and teacher remarks."
+    },
+    "/students/{studentId}/homework/{homeworkId}": {
+      "schema": { "$ref": "#/entities/HomeworkItem" },
+      "description": "Homework and memorization tasks."
+    },
+    "/students/{studentId}/discipline/{remarkId}": {
+      "schema": { "$ref": "#/entities/DisciplineRemark" },
+      "description": "Student conduct and discipline notes."
+    },
+    "/students/{studentId}/fees/{feeId}": {
+      "schema": { "$ref": "#/entities/FeeRecord" },
+      "description": "Fee invoices and payment receipts."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/Notice" },
+      "description": "School-wide notices and events."
+    },
+    "/madrasa_info/{infoId}": {
+      "schema": { "$ref": "#/entities/MadrasaInfo" },
+      "description": "Madrasa office and emergency contact details."
+    },
+    "/link_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/LinkRequest" },
+      "description": "Parent requests to link student profiles."
+    }
+  }
+}

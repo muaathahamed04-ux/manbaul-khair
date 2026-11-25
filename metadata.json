@@ -1,0 +1,6 @@
+{
+  "name": "Manbaul Khairath",
+  "description": "Parent and teacher portal for Manbaul Khairath Islamic College (المدرسة المنبع الخيرات) to track attendance, Hifz and Kitab progress, exam results, discipline remarks, fees, and madrasa notices.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
