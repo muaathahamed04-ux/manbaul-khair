@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
@@ -25,16 +26,17 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,8 +56,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.i18n.AppStrings
 import com.example.model.AcademicProgress
+import com.example.model.AdminAccessEntry
 import com.example.model.AttendanceStatus
 import com.example.model.DisciplineRemark
+import com.example.model.EmailStaffEntry
 import com.example.model.ExamResult
 import com.example.model.FeeRecord
 import com.example.model.FeeStatus
@@ -64,6 +68,7 @@ import com.example.model.HomeworkStatus
 import com.example.model.LinkRequest
 import com.example.model.MadrasaInfo
 import com.example.model.Notice
+import com.example.model.StaffMember
 import com.example.model.Student
 import com.example.model.UiState
 import com.example.ui.components.EmptyMadrasaState
@@ -85,23 +90,51 @@ fun TeacherAdminStudentsTab(
     studentsState: UiState<List<Student>>,
     linkRequestsState: UiState<List<LinkRequest>>,
     currentUserEmail: String,
+    customClassesCsv: String,
     onSaveStudent: (Student) -> Unit,
+    onDeleteStudent: (String) -> Unit,
     onResolveLinkRequest: (LinkRequest, Boolean, Student?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showStudentDialog by remember { mutableStateOf(false) }
     var editingStudent by remember { mutableStateOf<Student?>(null) }
+    var confirmingDeleteStudent by remember { mutableStateOf<Student?>(null) }
 
     if (showStudentDialog) {
         AddEditStudentDialog(
             strings = strings,
             existing = editingStudent,
             defaultParentEmail = currentUserEmail,
+            customClassesCsv = customClassesCsv,
             onDismiss = {
                 showStudentDialog = false
                 editingStudent = null
             },
             onSave = onSaveStudent
+        )
+    }
+
+    confirmingDeleteStudent?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirmingDeleteStudent = null },
+            title = { Text("Remove Student?") },
+            text = { Text("Delete ${target.fullName} (${target.admissionNo}) from active enrollment?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteStudent(target.id)
+                        confirmingDeleteStudent = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { confirmingDeleteStudent = null }) {
+                    Text(strings.cancelLabel)
+                }
+            }
         )
     }
 
@@ -210,11 +243,16 @@ fun TeacherAdminStudentsTab(
                                     Text("${stu.section} • ${stu.classLevel}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                     Text("Parent: ${stu.parentEmail.ifBlank { stu.parentName }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = {
-                                    editingStudent = stu
-                                    showStudentDialog = true
-                                }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit student")
+                                Row {
+                                    IconButton(onClick = {
+                                        editingStudent = stu
+                                        showStudentDialog = true
+                                    }) {
+                                        Icon(Icons.Default.Edit, contentDescription = "Edit student")
+                                    }
+                                    IconButton(onClick = { confirmingDeleteStudent = stu }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete student", tint = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
                         }
@@ -350,17 +388,27 @@ fun TeacherAdminRecordsTab(
     strings: AppStrings,
     students: List<Student>,
     selectedStudent: Student?,
+    progressState: UiState<List<AcademicProgress>>,
+    examsState: UiState<List<ExamResult>>,
     homeworkState: UiState<List<HomeworkItem>>,
+    disciplineState: UiState<List<DisciplineRemark>>,
     feesState: UiState<List<FeeRecord>>,
     teacherName: String,
+    defaultFeeAmount: Long,
+    defaultFeeCurrency: String,
     onSelectStudent: (String) -> Unit,
     onAddProgress: (Student, AcademicProgress) -> Unit,
+    onDeleteProgress: (String, String) -> Unit,
     onAddExam: (Student, ExamResult) -> Unit,
+    onDeleteExam: (String, String) -> Unit,
     onAddHomework: (Student, HomeworkItem) -> Unit,
     onToggleHomework: (String, String, String) -> Unit,
+    onDeleteHomework: (String, String) -> Unit,
     onAddDiscipline: (Student, DisciplineRemark) -> Unit,
+    onDeleteDiscipline: (String, String) -> Unit,
     onAddFee: (Student, FeeRecord) -> Unit,
     onMarkFeePaid: (String, String, String, String) -> Unit,
+    onDeleteFee: (String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var activeDialog by remember { mutableStateOf<String?>(null) }
@@ -372,7 +420,7 @@ fun TeacherAdminRecordsTab(
             "exam" -> AddExamDialog(strings, { activeDialog = null }) { onAddExam(selectedStudent, it) }
             "homework" -> AddHomeworkDialog(strings, { activeDialog = null }) { onAddHomework(selectedStudent, it) }
             "discipline" -> AddDisciplineDialog(strings, teacherName, { activeDialog = null }) { onAddDiscipline(selectedStudent, it) }
-            "fee" -> AddFeeDialog(strings, { activeDialog = null }) { onAddFee(selectedStudent, it) }
+            "fee" -> AddFeeDialog(strings, defaultFeeAmount, defaultFeeCurrency, { activeDialog = null }) { onAddFee(selectedStudent, it) }
         }
     }
 
@@ -391,7 +439,10 @@ fun TeacherAdminRecordsTab(
             return
         }
 
+        val progressList = (progressState as? UiState.Success)?.data.orEmpty()
+        val examsList = (examsState as? UiState.Success)?.data.orEmpty()
         val homeworkList = (homeworkState as? UiState.Success)?.data.orEmpty()
+        val disciplineList = (disciplineState as? UiState.Success)?.data.orEmpty()
         val feesList = (feesState as? UiState.Success)?.data.orEmpty()
 
         LazyColumn(
@@ -457,16 +508,21 @@ fun TeacherAdminRecordsTab(
                                 Text(hw.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 Text("${hw.subject} • Due ${hw.dueDate}", style = MaterialTheme.typography.labelSmall)
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    onToggleHomework(
-                                        selectedStudent.id,
-                                        hw.id,
-                                        if (isDone) "ASSIGNED" else "COMPLETED"
-                                    )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onToggleHomework(
+                                            selectedStudent.id,
+                                            hw.id,
+                                            if (isDone) "ASSIGNED" else "COMPLETED"
+                                        )
+                                    }
+                                ) {
+                                    Text(if (isDone) "Completed" else "Mark Done")
                                 }
-                            ) {
-                                Text(if (isDone) "Completed" else "Mark Done")
+                                IconButton(onClick = { onDeleteHomework(selectedStudent.id, hw.id) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete homework", tint = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
                     }
@@ -493,19 +549,105 @@ fun TeacherAdminRecordsTab(
                                 Text("${fee.monthLabel} — ${fee.currency} ${fee.amount}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 Text(fee.status, style = MaterialTheme.typography.labelSmall)
                             }
-                            if (!isPaid) {
-                                Button(
-                                    onClick = {
-                                        onMarkFeePaid(
-                                            selectedStudent.id,
-                                            fee.id,
-                                            today,
-                                            "RCPT-${System.currentTimeMillis() % 10000}"
-                                        )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (!isPaid) {
+                                    Button(
+                                        onClick = {
+                                            onMarkFeePaid(
+                                                selectedStudent.id,
+                                                fee.id,
+                                                today,
+                                                "RCPT-${System.currentTimeMillis() % 10000}"
+                                            )
+                                        }
+                                    ) {
+                                        Text("Mark Paid")
                                     }
-                                ) {
-                                    Text("Mark Paid")
                                 }
+                                IconButton(onClick = { onDeleteFee(selectedStudent.id, fee.id) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete fee record", tint = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (progressList.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Hifz / Kitab Progress Entries", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+                items(progressList, key = { it.id }) { prog ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${prog.subjectOrSurah} (${prog.category})", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text("${prog.currentLesson} • ${prog.recordedDate}", style = MaterialTheme.typography.labelSmall)
+                            }
+                            IconButton(onClick = { onDeleteProgress(selectedStudent.id, prog.id) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete progress entry", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (examsList.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Exam Marks", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+                items(examsList, key = { it.id }) { exam ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${exam.examTitle}: ${exam.subject}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text("${exam.marksObtained}/${exam.maxMarks} (${exam.grade})", style = MaterialTheme.typography.labelSmall)
+                            }
+                            IconButton(onClick = { onDeleteExam(selectedStudent.id, exam.id) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete exam entry", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (disciplineList.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Conduct & Discipline Notes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+                items(disciplineList, key = { it.id }) { remark ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${remark.title} (${remark.severity})", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text(remark.recordedDate, style = MaterialTheme.typography.labelSmall)
+                            }
+                            IconButton(onClick = { onDeleteDiscipline(selectedStudent.id, remark.id) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete conduct note", tint = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
@@ -520,15 +662,24 @@ fun TeacherAdminNoticesTab(
     strings: AppStrings,
     noticesState: UiState<List<Notice>>,
     madrasaInfo: MadrasaInfo,
+    isAdminUser: Boolean,
+    currentUserEmail: String,
+    adminAccessList: List<AdminAccessEntry>,
+    emailStaffList: List<EmailStaffEntry>,
+    staffList: List<StaffMember>,
     onPublishNotice: (Notice) -> Unit,
     onDeleteNotice: (String) -> Unit,
     onSaveMadrasaInfo: (MadrasaInfo) -> Unit,
-    onAddStaffMember: (uid: String, name: String, email: String, designation: String) -> Unit,
+    onAddAdminByEmail: (email: String, name: String) -> Unit,
+    onRemoveAdminByEmail: (email: String) -> Unit,
+    onAddStaffByEmail: (email: String, name: String, designation: String) -> Unit,
+    onRemoveStaffByEmail: (email: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showNoticeDialog by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
-    var showAddStaff by remember { mutableStateOf(false) }
+    var showBrandingDialog by remember { mutableStateOf(false) }
+    var showTeamDialog by remember { mutableStateOf(false) }
 
     if (showNoticeDialog) {
         PublishNoticeDialog(strings, { showNoticeDialog = false }, onPublishNotice)
@@ -536,32 +687,21 @@ fun TeacherAdminNoticesTab(
     if (showInfoDialog) {
         EditMadrasaInfoDialog(strings, madrasaInfo, { showInfoDialog = false }, onSaveMadrasaInfo)
     }
-    if (showAddStaff) {
-        var uid by remember { mutableStateOf("") }
-        var name by remember { mutableStateOf("") }
-        var email by remember { mutableStateOf("") }
-        var designation by remember { mutableStateOf("Hifz Ustad") }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showAddStaff = false },
-            title = { Text("Authorize Staff / Teacher") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = uid, onValueChange = { uid = it }, label = { Text("Teacher Account UID *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Teacher Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Teacher Email *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = designation, onValueChange = { designation = it }, label = { Text("Designation *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onAddStaffMember(uid, name, email, designation)
-                        showAddStaff = false
-                    },
-                    enabled = uid.isNotBlank() && name.isNotBlank() && email.isNotBlank() && designation.isNotBlank()
-                ) { Text(strings.saveLabel) }
-            },
-            dismissButton = { OutlinedButton(onClick = { showAddStaff = false }) { Text(strings.cancelLabel) } }
+    if (showBrandingDialog) {
+        EditBrandingAndThemeDialog(strings, madrasaInfo, { showBrandingDialog = false }, onSaveMadrasaInfo)
+    }
+    if (showTeamDialog) {
+        ManageTeamAccessDialog(
+            strings = strings,
+            currentUserEmail = currentUserEmail,
+            adminAccessList = adminAccessList,
+            emailStaffList = emailStaffList,
+            uidStaffList = staffList,
+            onDismiss = { showTeamDialog = false },
+            onAddAdminByEmail = onAddAdminByEmail,
+            onRemoveAdminByEmail = onRemoveAdminByEmail,
+            onAddStaffByEmail = onAddStaffByEmail,
+            onRemoveStaffByEmail = onRemoveStaffByEmail
         )
     }
 
@@ -584,15 +724,33 @@ fun TeacherAdminNoticesTab(
         }
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { showInfoDialog = true }, modifier = Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = { showInfoDialog = true },
+                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
+                ) {
                     Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Edit Office Info")
+                    Text("Office & Titles")
                 }
-                OutlinedButton(onClick = { showAddStaff = true }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                OutlinedButton(
+                    onClick = { showBrandingDialog = true },
+                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("edit_branding_button")
+                ) {
+                    Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add Teacher")
+                    Text("Photos & Theme")
+                }
+            }
+        }
+        if (isAdminUser) {
+            item {
+                OutlinedButton(
+                    onClick = { showTeamDialog = true },
+                    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("manage_team_button")
+                ) {
+                    Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Manage Co-Admins & Teachers (Gmail)")
                 }
             }
         }

@@ -23,23 +23,39 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 120 && id.matches('^[^/\\s@]+@[^/\\s@]+\\.[^/\\s@]+$');
+    }
+
     function isValidTimestamp(ts) {
       return ts is timestamp && ts <= request.time;
     }
 
-    function isAdmin() {
+    function isBootstrappedAdmin() {
       return isSignedIn() &&
              request.auth.token.email_verified == true &&
-             request.auth.token.email in [
+             request.auth.token.email.lower() in [
                'muaathahamed04@gmail.com',
                'muaathahamed02@gmail.com'
              ];
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()))
+      );
     }
 
     function isStaff() {
       return isAdmin() || (
         isSignedIn() &&
         exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+      ) || (
+        isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        exists(/databases/$(database)/documents/staff_by_email/$(request.auth.token.email.lower()))
       );
     }
 
@@ -79,6 +95,25 @@ service cloud.firestore {
              data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
              data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 60 &&
              data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminAccessEntry(data, emailId) {
+      return data.email is string && data.email == emailId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.active is bool &&
+             data.addedByEmail is string && data.addedByEmail.size() >= 3 && data.addedByEmail.size() <= 120 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEmailStaffEntry(data, emailId) {
+      return data.email is string && data.email == emailId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 60 &&
+             data.active is bool &&
+             data.addedByEmail is string && data.addedByEmail.size() >= 3 && data.addedByEmail.size() <= 120 &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -204,6 +239,15 @@ service cloud.firestore {
              data.officeHours is string && data.officeHours.size() >= 1 && data.officeHours.size() <= 100 &&
              data.principalName is string && data.principalName.size() >= 1 && data.principalName.size() <= 80 &&
              data.visibility == 'public' &&
+             (!('bannerImageBase64' in data) || (data.bannerImageBase64 is string && data.bannerImageBase64.size() <= 450000)) &&
+             (!('backgroundImageBase64' in data) || (data.backgroundImageBase64 is string && data.backgroundImageBase64.size() <= 450000)) &&
+             (!('backgroundOpacity' in data) || (data.backgroundOpacity is int && data.backgroundOpacity >= 0 && data.backgroundOpacity <= 55)) &&
+             (!('cardOpacity' in data) || (data.cardOpacity is int && data.cardOpacity >= 75 && data.cardOpacity <= 100)) &&
+             (!('welcomeBannerTitle' in data) || (data.welcomeBannerTitle is string && data.welcomeBannerTitle.size() <= 120)) &&
+             (!('welcomeBannerMessage' in data) || (data.welcomeBannerMessage is string && data.welcomeBannerMessage.size() <= 320)) &&
+             (!('defaultFeeCurrency' in data) || (data.defaultFeeCurrency is string && data.defaultFeeCurrency.size() >= 1 && data.defaultFeeCurrency.size() <= 8)) &&
+             (!('defaultMonthlyFee' in data) || (data.defaultMonthlyFee is int && data.defaultMonthlyFee >= 0 && data.defaultMonthlyFee <= 1000000)) &&
+             (!('customClassesCsv' in data) || (data.customClassesCsv is string && data.customClassesCsv.size() <= 400)) &&
              isValidTimestamp(data.updatedAt);
     }
 
@@ -256,6 +300,42 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'designation', 'active', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(staffUid);
+    }
+
+    match /admins/{adminEmail} {
+      allow get: if isSignedIn() && isValidEmailId(adminEmail) &&
+                    ((request.auth.token.email_verified == true && request.auth.token.email.lower() == adminEmail) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidEmailId(adminEmail) &&
+                       incoming().keys().hasAll(['email', 'name', 'active', 'addedByEmail', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['email', 'name', 'active', 'addedByEmail', 'createdAt', 'updatedAt']) &&
+                       isValidAdminAccessEntry(incoming(), adminEmail);
+      allow update: if isAdmin() &&
+                       isValidEmailId(adminEmail) &&
+                       isValidAdminAccessEntry(incoming(), adminEmail) &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'active', 'addedByEmail', 'updatedAt']);
+      allow delete: if isAdmin() && isValidEmailId(adminEmail);
+    }
+
+    match /staff_by_email/{staffEmail} {
+      allow get: if isSignedIn() && isValidEmailId(staffEmail) &&
+                    ((request.auth.token.email_verified == true && request.auth.token.email.lower() == staffEmail) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidEmailId(staffEmail) &&
+                       incoming().keys().hasAll(['email', 'name', 'designation', 'active', 'addedByEmail', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['email', 'name', 'designation', 'active', 'addedByEmail', 'createdAt', 'updatedAt']) &&
+                       isValidEmailStaffEntry(incoming(), staffEmail);
+      allow update: if isAdmin() &&
+                       isValidEmailId(staffEmail) &&
+                       isValidEmailStaffEntry(incoming(), staffEmail) &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'designation', 'active', 'addedByEmail', 'updatedAt']);
+      allow delete: if isAdmin() && isValidEmailId(staffEmail);
     }
 
     match /students/{studentId} {
@@ -523,14 +603,20 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'collegeName', 'arabicName', 'tamilName', 'address', 'phone',
-                         'emergencyPhone', 'email', 'officeHours', 'principalName', 'visibility', 'updatedAt'
+                         'emergencyPhone', 'email', 'officeHours', 'principalName', 'visibility',
+                         'bannerImageBase64', 'backgroundImageBase64', 'backgroundOpacity', 'cardOpacity',
+                         'welcomeBannerTitle', 'welcomeBannerMessage', 'defaultFeeCurrency',
+                         'defaultMonthlyFee', 'customClassesCsv', 'updatedAt'
                        ]);
       allow update: if isStaff() &&
                        isValidId(infoId) &&
                        isValidMadrasaInfo(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'collegeName', 'arabicName', 'tamilName', 'address', 'phone',
-                         'emergencyPhone', 'email', 'officeHours', 'principalName', 'visibility', 'updatedAt'
+                         'emergencyPhone', 'email', 'officeHours', 'principalName', 'visibility',
+                         'bannerImageBase64', 'backgroundImageBase64', 'backgroundOpacity', 'cardOpacity',
+                         'welcomeBannerTitle', 'welcomeBannerMessage', 'defaultFeeCurrency',
+                         'defaultMonthlyFee', 'customClassesCsv', 'updatedAt'
                        ]);
       allow delete: if isAdmin() && isValidId(infoId);
     }

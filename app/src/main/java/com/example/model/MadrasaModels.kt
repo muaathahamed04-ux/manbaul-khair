@@ -144,6 +144,31 @@ data class StaffMember(
 
 @Keep
 @IgnoreExtraProperties
+data class AdminAccessEntry(
+    @DocumentId val id: String = "",
+    val email: String = "",
+    val name: String = "",
+    val active: Boolean = true,
+    val addedByEmail: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class EmailStaffEntry(
+    @DocumentId val id: String = "",
+    val email: String = "",
+    val name: String = "",
+    val designation: String = "",
+    val active: Boolean = true,
+    val addedByEmail: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
 data class Student(
     @DocumentId val id: String = "",
     val admissionNo: String = "",
@@ -307,6 +332,15 @@ data class MadrasaInfo(
     val officeHours: String = "Mon - Sat, 8:00 AM - 4:30 PM",
     val principalName: String = "Principal Office",
     val visibility: String = "public",
+    val bannerImageBase64: String = "",
+    val backgroundImageBase64: String = "",
+    val backgroundOpacity: Int = 18,
+    val cardOpacity: Int = 90,
+    val welcomeBannerTitle: String = "",
+    val welcomeBannerMessage: String = "",
+    val defaultFeeCurrency: String = "LKR",
+    val defaultMonthlyFee: Long = 2500L,
+    val customClassesCsv: String = "Hifz A, Hifz B, Nazira 1, Kitab 1, Alim Year 1",
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 

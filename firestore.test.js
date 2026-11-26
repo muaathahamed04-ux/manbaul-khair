@@ -494,3 +494,139 @@ test("Notices, Madrasa Info, and Parent Link Requests enforce RBAC & terminal st
     })
   );
 });
+
+test("Co-admins, email teachers, live branding/transparency fields, and record deletions work cleanly", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const parentADb = testEnv.authenticatedContext(PARENT_A_UID, {
+    email: PARENT_A_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const coAdminEmail = "coadmin@manbaul.edu";
+  const emailTeacherEmail = "ustad.noor@manbaul.edu";
+  const created = pastDate(10000);
+
+  // Non-admin cannot add co-admin or email teacher
+  await assertFails(
+    parentADb.collection("admins").doc(coAdminEmail).set({
+      email: coAdminEmail,
+      name: "Co Admin",
+      active: true,
+      addedByEmail: PARENT_A_EMAIL,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Admin adds co-admin & email teacher
+  await assertSucceeds(
+    adminDb.collection("admins").doc(coAdminEmail).set({
+      email: coAdminEmail,
+      name: "Maulavi Tariq",
+      active: true,
+      addedByEmail: ADMIN_EMAIL,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("staff_by_email").doc(emailTeacherEmail).set({
+      email: emailTeacherEmail,
+      name: "Ustad Noor",
+      designation: "Kitab Ustad",
+      active: true,
+      addedByEmail: ADMIN_EMAIL,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Co-admin gets full Admin privileges (can list students, update branding/transparency in madrasa_info)
+  const coAdminDb = testEnv.authenticatedContext("coadmin_uid", {
+    email: coAdminEmail,
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(coAdminDb.collection("students").get());
+  await assertSucceeds(
+    coAdminDb.collection("madrasa_info").doc("main").set({
+      collegeName: "Manbaul Khairath Islamic College",
+      arabicName: "المدرسة المنبع الخيرات",
+      tamilName: "மன்பஉல் கைராத் இஸ்லாமியக் கல்லூரி",
+      address: "12 Mosque Road, Kattankudy",
+      phone: "+94652245678",
+      emergencyPhone: "+94770001122",
+      email: "office@manbaulkhairath.edu",
+      officeHours: "Mon - Sat, 8:00 AM - 4:30 PM",
+      principalName: "Ash-Sheikh M.H. Abdullah",
+      visibility: "public",
+      bannerImageBase64: "dGVzdGJhbm5lcg==",
+      backgroundImageBase64: "dGVzdGJn",
+      backgroundOpacity: 24,
+      cardOpacity: 88,
+      welcomeBannerTitle: "Assalamu Alaikum",
+      welcomeBannerMessage: "Ramadan schedule starts next Monday.",
+      defaultFeeCurrency: "LKR",
+      defaultMonthlyFee: 3000,
+      customClassesCsv: "Hifz A, Hifz B, Alim Year 1",
+      updatedAt: pastDate(2000),
+    })
+  );
+
+  // Reject out-of-range backgroundOpacity
+  await assertFails(
+    coAdminDb.collection("madrasa_info").doc("main").update({
+      backgroundOpacity: 95,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Email-authorized teacher can create & delete student + subcollection record; parent cannot
+  const emailTeacherDb = testEnv.authenticatedContext("noor_uid", {
+    email: emailTeacherEmail,
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(
+    emailTeacherDb.collection("students").doc("stu_del").set({
+      admissionNo: "MKIC-500",
+      fullName: "Zayd Ali",
+      classLevel: "Hifz A",
+      section: "HIFZ",
+      gender: "BOY",
+      parentName: "Ibrahim",
+      parentEmail: PARENT_A_EMAIL,
+      parentUid: "",
+      parentPhone: "+94771234567",
+      teacherUids: ["noor_uid"],
+      active: true,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    emailTeacherDb.collection("students").doc("stu_del").collection("fees").doc("f_del").set({
+      studentId: "stu_del",
+      parentUid: "",
+      parentEmail: PARENT_A_EMAIL,
+      teacherUids: ["noor_uid"],
+      title: "Monthly Fee",
+      monthLabel: "Dec 2026",
+      amount: 3000,
+      currency: "LKR",
+      status: "PENDING",
+      dueDate: "2026-12-05",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertFails(parentADb.collection("students").doc("stu_del").collection("fees").doc("f_del").delete());
+  await assertSucceeds(emailTeacherDb.collection("students").doc("stu_del").collection("fees").doc("f_del").delete());
+  await assertSucceeds(emailTeacherDb.collection("students").doc("stu_del").delete());
+
+  // Admin can remove email teacher and co-admin
+  await assertSucceeds(adminDb.collection("staff_by_email").doc(emailTeacherEmail).delete());
+  await assertSucceeds(adminDb.collection("admins").doc(coAdminEmail).delete());
+});
+

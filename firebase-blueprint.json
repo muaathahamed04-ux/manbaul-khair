@@ -30,6 +30,35 @@
       },
       "required": ["staffUid", "name", "email", "designation", "active", "createdAt", "updatedAt"]
     },
+    "AdminAccessEntry": {
+      "title": "AdminAccessEntry",
+      "description": "Co-administrator authorized by verified Gmail address.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "active": { "type": "boolean" },
+        "addedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "active", "addedByEmail", "createdAt", "updatedAt"]
+    },
+    "EmailStaffEntry": {
+      "title": "EmailStaffEntry",
+      "description": "Teacher or staff member authorized by verified Gmail address.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "designation": { "type": "string" },
+        "active": { "type": "boolean" },
+        "addedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "designation", "active", "addedByEmail", "createdAt", "updatedAt"]
+    },
     "Student": {
       "title": "Student",
       "description": "Student enrolled in Manbaul Khairath Islamic College.",
@@ -242,6 +271,15 @@
         "officeHours": { "type": "string" },
         "principalName": { "type": "string" },
         "visibility": { "type": "string", "enum": ["public"] },
+        "bannerImageBase64": { "type": "string" },
+        "backgroundImageBase64": { "type": "string" },
+        "backgroundOpacity": { "type": "integer" },
+        "cardOpacity": { "type": "integer" },
+        "welcomeBannerTitle": { "type": "string" },
+        "welcomeBannerMessage": { "type": "string" },
+        "defaultFeeCurrency": { "type": "string" },
+        "defaultMonthlyFee": { "type": "integer" },
+        "customClassesCsv": { "type": "string" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -278,7 +316,15 @@
     },
     "/staff/{staffUid}": {
       "schema": { "$ref": "#/entities/StaffMember" },
-      "description": "Verified teachers and administrators."
+      "description": "Verified teachers and administrators by UID."
+    },
+    "/admins/{adminEmail}": {
+      "schema": { "$ref": "#/entities/AdminAccessEntry" },
+      "description": "Co-administrators authorized by Google email."
+    },
+    "/staff_by_email/{staffEmail}": {
+      "schema": { "$ref": "#/entities/EmailStaffEntry" },
+      "description": "Teachers authorized by Google email."
     },
     "/students/{studentId}": {
       "schema": { "$ref": "#/entities/Student" },

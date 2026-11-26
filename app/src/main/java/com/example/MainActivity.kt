@@ -53,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,6 +82,7 @@ import com.example.ui.TeacherAdminRollCallTab
 import com.example.ui.TeacherAdminStudentsTab
 import com.example.ui.AttendanceScreen
 import com.example.ui.components.MadrasaTopHeader
+import com.example.ui.components.PremiumTranslucentBackdrop
 import com.example.ui.theme.ManbaulKhairathTheme
 import com.example.viewmodel.MadrasaViewModel
 import com.google.firebase.Firebase
@@ -163,6 +165,7 @@ private fun AuthenticatedMadrasaApp(
 
     val language by viewModel.selectedLanguage.collectAsStateWithLifecycle()
     val strings = remember(language) { AppStrings(language) }
+    val isAdminUser by viewModel.isAdminUser.collectAsStateWithLifecycle()
     val isStaffUser by viewModel.isStaffUser.collectAsStateWithLifecycle()
     val isStaffPortalActive by viewModel.isStaffPortalActive.collectAsStateWithLifecycle()
     val activeStudentsState by viewModel.activeStudentsState.collectAsStateWithLifecycle()
@@ -176,6 +179,9 @@ private fun AuthenticatedMadrasaApp(
     val noticesState by viewModel.noticesState.collectAsStateWithLifecycle()
     val madrasaInfo by viewModel.madrasaInfoState.collectAsStateWithLifecycle()
     val linkRequestsState by viewModel.linkRequestsState.collectAsStateWithLifecycle()
+    val staffList by viewModel.staffListState.collectAsStateWithLifecycle()
+    val adminAccessList by viewModel.adminAccessList.collectAsStateWithLifecycle()
+    val emailStaffList by viewModel.emailStaffList.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var parentTab by rememberSaveable { mutableIntStateOf(0) }
@@ -227,26 +233,33 @@ private fun AuthenticatedMadrasaApp(
     }
 
     val activeStudents = (activeStudentsState as? UiState.Success)?.data.orEmpty()
+    val cardAlpha = (madrasaInfo.cardOpacity.coerceIn(75, 100) / 100f)
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 600.dp
+    ManbaulKhairathTheme(cardAlpha = cardAlpha) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            PremiumTranslucentBackdrop(madrasaInfo = madrasaInfo)
 
-        Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                MadrasaTopHeader(
-                    strings = strings,
-                    isStaffUser = isStaffUser,
-                    isStaffPortalActive = isStaffPortalActive,
-                    onToggleLanguage = viewModel::toggleLanguage,
-                    onTogglePortal = { viewModel.setPortalMode(!isStaffPortalActive) }
-                )
-            },
-            bottomBar = {
-                if (!useRail) {
-                    if (isStaffPortalActive) {
-                        NavigationBar {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val useRail = maxWidth >= 600.dp
+
+                Scaffold(
+                    containerColor = Color.Transparent,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    topBar = {
+                        MadrasaTopHeader(
+                            strings = strings,
+                            isStaffUser = isStaffUser,
+                            isStaffPortalActive = isStaffPortalActive,
+                            onToggleLanguage = viewModel::toggleLanguage,
+                            onTogglePortal = { viewModel.setPortalMode(!isStaffPortalActive) },
+                            madrasaInfo = madrasaInfo
+                        )
+                    },
+                    bottomBar = {
+                        if (!useRail) {
+                            if (isStaffPortalActive) {
+                                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                             NavigationBarItem(
                                 selected = staffTab == 0,
                                 onClick = { staffTab = 0 },
@@ -277,7 +290,7 @@ private fun AuthenticatedMadrasaApp(
                             )
                         }
                     } else {
-                        NavigationBar {
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                             NavigationBarItem(
                                 selected = parentTab == 0,
                                 onClick = { parentTab = 0 },
@@ -324,7 +337,10 @@ private fun AuthenticatedMadrasaApp(
                     .padding(innerPadding)
             ) {
                 if (useRail) {
-                    NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxHeight()
+                    ) {
                         if (isStaffPortalActive) {
                             NavigationRailItem(selected = staffTab == 0, onClick = { staffTab = 0 }, icon = { Icon(Icons.Filled.Groups, null) }, label = { Text(strings.tabStudents) })
                             NavigationRailItem(selected = staffTab == 1, onClick = { staffTab = 1 }, icon = { Icon(Icons.Filled.FactCheck, null) }, label = { Text(strings.tabRollCall) })
@@ -348,7 +364,9 @@ private fun AuthenticatedMadrasaApp(
                                 studentsState = activeStudentsState,
                                 linkRequestsState = linkRequestsState,
                                 currentUserEmail = currentUserEmail,
+                                customClassesCsv = madrasaInfo.customClassesCsv,
                                 onSaveStudent = viewModel::saveStudent,
+                                onDeleteStudent = viewModel::deleteStudent,
                                 onResolveLinkRequest = viewModel::resolveLinkRequest
                             )
                             1 -> TeacherAdminRollCallTab(
@@ -360,32 +378,51 @@ private fun AuthenticatedMadrasaApp(
                                 strings = strings,
                                 students = activeStudents,
                                 selectedStudent = selectedStudent,
+                                progressState = progressState,
+                                examsState = examsState,
                                 homeworkState = homeworkState,
+                                disciplineState = disciplineState,
                                 feesState = feesState,
                                 teacherName = currentUserName,
+                                defaultFeeAmount = madrasaInfo.defaultMonthlyFee,
+                                defaultFeeCurrency = madrasaInfo.defaultFeeCurrency,
                                 onSelectStudent = viewModel::selectStudent,
                                 onAddProgress = viewModel::addProgress,
+                                onDeleteProgress = viewModel::deleteProgress,
                                 onAddExam = viewModel::addExamResult,
+                                onDeleteExam = viewModel::deleteExamResult,
                                 onAddHomework = viewModel::addHomework,
                                 onToggleHomework = viewModel::toggleHomeworkStatus,
+                                onDeleteHomework = viewModel::deleteHomework,
                                 onAddDiscipline = viewModel::addDisciplineRemark,
+                                onDeleteDiscipline = viewModel::deleteDisciplineRemark,
                                 onAddFee = viewModel::addFeeRecord,
-                                onMarkFeePaid = viewModel::markFeePaid
+                                onMarkFeePaid = viewModel::markFeePaid,
+                                onDeleteFee = viewModel::deleteFeeRecord
                             )
                             else -> TeacherAdminNoticesTab(
                                 strings = strings,
                                 noticesState = noticesState,
                                 madrasaInfo = madrasaInfo,
+                                isAdminUser = isAdminUser,
+                                currentUserEmail = currentUserEmail,
+                                adminAccessList = adminAccessList,
+                                emailStaffList = emailStaffList,
+                                staffList = staffList,
                                 onPublishNotice = viewModel::publishNotice,
                                 onDeleteNotice = viewModel::deleteNotice,
                                 onSaveMadrasaInfo = viewModel::saveMadrasaInfo,
-                                onAddStaffMember = viewModel::addStaffMember
+                                onAddAdminByEmail = viewModel::addAdminByEmail,
+                                onRemoveAdminByEmail = viewModel::removeAdminByEmail,
+                                onAddStaffByEmail = viewModel::addStaffByEmail,
+                                onRemoveStaffByEmail = viewModel::removeStaffByEmail
                             )
                         }
                     } else {
                         when (parentTab) {
                             0 -> ParentDashboardScreen(
                                 strings = strings,
+                                madrasaInfo = madrasaInfo,
                                 studentsState = activeStudentsState,
                                 selectedStudent = selectedStudent,
                                 attendanceState = attendanceState,
@@ -443,5 +480,7 @@ private fun AuthenticatedMadrasaApp(
                 }
             }
         }
+    }
+    }
     }
 }

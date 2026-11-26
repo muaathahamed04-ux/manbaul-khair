@@ -7,7 +7,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -50,10 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,6 +60,7 @@ import com.example.model.AppLanguage
 import com.example.model.MadrasaInfo
 import com.example.notifications.MadrasaNotificationHelper
 import com.example.ui.components.LinkChildDialog
+import com.example.ui.components.MadrasaBannerImage
 import com.example.ui.theme.AmiriFontFamily
 
 @Composable
@@ -111,13 +109,12 @@ fun ContactAndProfileScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Column {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_madrasa_banner),
+                    MadrasaBannerImage(
+                        bannerBase64 = madrasaInfo.bannerImageBase64,
                         contentDescription = stringResource(R.string.cd_madrasa_banner),
-                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(150.dp)
+                            .height(160.dp)
                             .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                     )
                     Column(

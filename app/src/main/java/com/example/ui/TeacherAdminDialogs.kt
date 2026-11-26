@@ -52,13 +52,17 @@ fun AddEditStudentDialog(
     strings: AppStrings,
     existing: Student?,
     defaultParentEmail: String,
+    customClassesCsv: String = "",
     onDismiss: () -> Unit,
     onSave: (Student) -> Unit
 ) {
+    val presetClasses = remember(customClassesCsv) {
+        customClassesCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }.distinct()
+    }
     var admissionNo by remember { mutableStateOf(existing?.admissionNo ?: "") }
     var fullName by remember { mutableStateOf(existing?.fullName ?: "") }
     var tamilName by remember { mutableStateOf(existing?.tamilName ?: "") }
-    var classLevel by remember { mutableStateOf(existing?.classLevel ?: "Level 1") }
+    var classLevel by remember { mutableStateOf(existing?.classLevel ?: (presetClasses.firstOrNull() ?: "Level 1")) }
     var section by remember { mutableStateOf(MadrasaSection.safeValueOf(existing?.section)) }
     var gender by remember { mutableStateOf(StudentGender.safeValueOf(existing?.gender)) }
     var parentName by remember { mutableStateOf(existing?.parentName ?: "") }
@@ -116,6 +120,20 @@ fun AddEditStudentDialog(
                             onClick = { gender = g },
                             label = { Text(g.name) }
                         )
+                    }
+                }
+                if (presetClasses.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        presetClasses.forEach { preset ->
+                            FilterChip(
+                                selected = classLevel.equals(preset, ignoreCase = true),
+                                onClick = { classLevel = preset },
+                                label = { Text(preset) }
+                            )
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -470,14 +488,17 @@ fun AddDisciplineDialog(
 @Composable
 fun AddFeeDialog(
     strings: AppStrings,
+    defaultAmount: Long = 2500L,
+    defaultCurrency: String = "LKR",
     onDismiss: () -> Unit,
     onSave: (FeeRecord) -> Unit
 ) {
     val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+    val monthDefault = remember { SimpleDateFormat("MMM yyyy", Locale.US).format(Date()) }
     var title by remember { mutableStateOf("Monthly Madrasa Fee") }
-    var monthLabel by remember { mutableStateOf("Nov 2026") }
-    var amount by remember { mutableStateOf("2500") }
-    var currency by remember { mutableStateOf("LKR") }
+    var monthLabel by remember { mutableStateOf(monthDefault) }
+    var amount by remember { mutableStateOf(defaultAmount.coerceAtLeast(0L).toString()) }
+    var currency by remember { mutableStateOf(defaultCurrency.ifBlank { "LKR" }) }
     var status by remember { mutableStateOf(FeeStatus.PENDING) }
     var dueDate by remember { mutableStateOf(today) }
     var receiptNo by remember { mutableStateOf("") }
@@ -618,6 +639,9 @@ fun EditMadrasaInfoDialog(
     onDismiss: () -> Unit,
     onSave: (MadrasaInfo) -> Unit
 ) {
+    var collegeName by remember { mutableStateOf(current.collegeName) }
+    var arabicName by remember { mutableStateOf(current.arabicName) }
+    var tamilName by remember { mutableStateOf(current.tamilName) }
     var address by remember { mutableStateOf(current.address) }
     var phone by remember { mutableStateOf(current.phone) }
     var emergencyPhone by remember { mutableStateOf(current.emergencyPhone) }
@@ -633,6 +657,9 @@ fun EditMadrasaInfoDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                OutlinedTextField(value = collegeName, onValueChange = { collegeName = it }, label = { Text("College Name (English) *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = arabicName, onValueChange = { arabicName = it }, label = { Text("Arabic Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = tamilName, onValueChange = { tamilName = it }, label = { Text("Tamil Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = principal, onValueChange = { principal = it }, label = { Text("Principal Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Campus Address *") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Office Phone *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -646,6 +673,9 @@ fun EditMadrasaInfoDialog(
                 onClick = {
                     onSave(
                         current.copy(
+                            collegeName = collegeName,
+                            arabicName = arabicName,
+                            tamilName = tamilName,
                             principalName = principal,
                             address = address,
                             phone = phone,
@@ -656,7 +686,7 @@ fun EditMadrasaInfoDialog(
                     )
                     onDismiss()
                 },
-                enabled = address.isNotBlank() && phone.isNotBlank()
+                enabled = collegeName.isNotBlank() && address.isNotBlank() && phone.isNotBlank()
             ) { Text(strings.saveLabel) }
         },
         dismissButton = { OutlinedButton(onClick = onDismiss) { Text(strings.cancelLabel) } }

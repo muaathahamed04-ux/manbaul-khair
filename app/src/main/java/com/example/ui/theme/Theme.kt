@@ -9,7 +9,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
-private val LightColors = lightColorScheme(
+private fun lightColors(cardAlpha: Float) = lightColorScheme(
     primary = EmeraldPrimary,
     onPrimary = OnEmeraldPrimary,
     primaryContainer = EmeraldPrimaryContainer,
@@ -24,16 +24,18 @@ private val LightColors = lightColorScheme(
     onTertiaryContainer = OnTealTertiaryContainer,
     background = ParchmentBackground,
     onBackground = InkOnLight,
-    surface = ParchmentSurface,
+    surface = ParchmentSurface.copy(alpha = cardAlpha),
     onSurface = InkOnLight,
-    surfaceVariant = ParchmentSurfaceVariant,
+    surfaceContainerHigh = ParchmentSurface,
+    surfaceContainerHighest = ParchmentSurface,
+    surfaceVariant = ParchmentSurfaceVariant.copy(alpha = (cardAlpha + 0.04f).coerceAtMost(1f)),
     onSurfaceVariant = InkMutedLight,
     outline = ParchmentOutline,
     error = AbsentCrimson,
     errorContainer = AbsentCrimsonContainer
 )
 
-private val DarkColors = darkColorScheme(
+private fun darkColors(cardAlpha: Float) = darkColorScheme(
     primary = DarkEmeraldPrimary,
     onPrimary = DarkOnEmeraldPrimary,
     primaryContainer = DarkEmeraldPrimaryContainer,
@@ -48,9 +50,11 @@ private val DarkColors = darkColorScheme(
     onTertiaryContainer = InkOnDark,
     background = DarkBackground,
     onBackground = InkOnDark,
-    surface = DarkSurface,
+    surface = DarkSurface.copy(alpha = cardAlpha),
     onSurface = InkOnDark,
-    surfaceVariant = DarkSurfaceVariant,
+    surfaceContainerHigh = DarkSurface,
+    surfaceContainerHighest = DarkSurface,
+    surfaceVariant = DarkSurfaceVariant.copy(alpha = (cardAlpha + 0.04f).coerceAtMost(1f)),
     onSurfaceVariant = InkMutedDark,
     outline = DarkOutline,
     error = AbsentCrimson,
@@ -67,9 +71,11 @@ val ManbaulShapes = Shapes(
 @Composable
 fun ManbaulKhairathTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    cardAlpha: Float = 0.90f,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColors else LightColors
+    val clampedAlpha = cardAlpha.coerceIn(0.75f, 1.0f)
+    val colorScheme = if (darkTheme) darkColors(clampedAlpha) else lightColors(clampedAlpha)
 
     MaterialTheme(
         colorScheme = colorScheme,

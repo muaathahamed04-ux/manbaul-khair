@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.i18n.AppStrings
 import com.example.model.AppLanguage
+import com.example.model.MadrasaInfo
 import com.example.model.Student
 import com.example.model.StudentGender
 import com.example.ui.theme.AmiriFontFamily
@@ -70,6 +71,7 @@ fun MadrasaTopHeader(
     isStaffPortalActive: Boolean,
     onToggleLanguage: () -> Unit,
     onTogglePortal: () -> Unit,
+    madrasaInfo: MadrasaInfo? = null,
     modifier: Modifier = Modifier
 ) {
     val headerBrush = Brush.horizontalGradient(
@@ -79,6 +81,12 @@ fun MadrasaTopHeader(
             Color(0xFF0B4634)
         )
     )
+    val displayArabicTitle = madrasaInfo?.arabicName?.takeIf { it.isNotBlank() } ?: strings.arabicTitle
+    val displayCollegeName = if (strings.language == AppLanguage.TAMIL) {
+        madrasaInfo?.tamilName?.takeIf { it.isNotBlank() } ?: strings.collegeName
+    } else {
+        madrasaInfo?.collegeName?.takeIf { it.isNotBlank() } ?: strings.collegeName
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = EmeraldPrimary,
@@ -97,7 +105,7 @@ fun MadrasaTopHeader(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = strings.arabicTitle,
+                        text = displayArabicTitle,
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontFamily = AmiriFontFamily,
                             fontWeight = FontWeight.Bold
@@ -107,7 +115,7 @@ fun MadrasaTopHeader(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = strings.collegeName,
+                        text = displayCollegeName,
                         style = MaterialTheme.typography.titleSmall,
                         color = Color.White,
                         maxLines = 1,

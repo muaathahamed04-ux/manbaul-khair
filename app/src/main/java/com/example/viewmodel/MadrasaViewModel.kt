@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.MadrasaRepository
 import com.example.model.AcademicProgress
+import com.example.model.AdminAccessEntry
 import com.example.model.AppLanguage
 import com.example.model.AttendanceRecord
 import com.example.model.DisciplineRemark
+import com.example.model.EmailStaffEntry
 import com.example.model.ExamResult
 import com.example.model.FeeRecord
 import com.example.model.HomeworkItem
@@ -91,7 +93,14 @@ class MadrasaViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
 
-    val isStaffUser: StateFlow<Boolean> = repository.observeIsStaff(currentUserId)
+    val isAdminUser: StateFlow<Boolean> = repository.observeIsAdmin(currentUserId, currentUserEmail)
+        .catch { error ->
+            if (error is CancellationException) throw error
+            emit(false)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), false)
+
+    val isStaffUser: StateFlow<Boolean> = repository.observeIsStaff(currentUserId, currentUserEmail)
         .catch { error ->
             if (error is CancellationException) throw error
             emit(false)
@@ -102,12 +111,13 @@ class MadrasaViewModel(
         repository.observeStudentsForParent(currentUserId, currentUserEmail)
             .toUiState(TAG, "Failed to load linked students")
 
-    val staffStudentsState: StateFlow<UiState<List<Student>>> = isStaffUser
-        .flatMapLatest { staff ->
-            if (staff) repository.observeStudentsForStaff(currentUserId)
-            else flowOf(emptyList())
-        }
-        .toUiState(TAG, "Failed to load madrasa students")
+    val staffStudentsState: StateFlow<UiState<List<Student>>> =
+        combine(isStaffUser, isAdminUser) { staff, admin -> staff to admin }
+            .flatMapLatest { (staff, admin) ->
+                if (staff) repository.observeStudentsForStaff(currentUserId, admin)
+                else flowOf(emptyList())
+            }
+            .toUiState(TAG, "Failed to load madrasa students")
 
     val activeStudentsState: StateFlow<UiState<List<Student>>> =
         combine(isStaffPortalActive, parentStudentsState, staffStudentsState) { staffMode, parentState, staffState ->
@@ -120,50 +130,50 @@ class MadrasaViewModel(
             list.firstOrNull { it.id == selectedId } ?: list.firstOrNull()
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
 
-    private val activeStudentKey: Flow<Pair<String?, Boolean>> =
-        combine(selectedStudent, isStaffPortalActive) { student, staffMode ->
-            student?.id to staffMode
+    private val activeStudentKey: Flow<Triple<String?, Boolean, Boolean>> =
+        combine(selectedStudent, isStaffPortalActive, isAdminUser) { student, staffMode, admin ->
+            Triple(student?.id, staffMode, admin)
         }
 
     val attendanceState: StateFlow<UiState<List<AttendanceRecord>>> = activeStudentKey
-        .flatMapLatest { (studentId, staffMode) ->
+        .flatMapLatest { (studentId, staffMode, admin) ->
             if (studentId.isNullOrBlank()) flowOf(emptyList())
-            else repository.observeAttendance(studentId, currentUserId, currentUserEmail, staffMode)
+            else repository.observeAttendance(studentId, currentUserId, currentUserEmail, staffMode, admin)
         }
         .toUiState(TAG, "Failed to load attendance")
 
     val progressState: StateFlow<UiState<List<AcademicProgress>>> = activeStudentKey
-        .flatMapLatest { (studentId, staffMode) ->
+        .flatMapLatest { (studentId, staffMode, admin) ->
             if (studentId.isNullOrBlank()) flowOf(emptyList())
-            else repository.observeProgress(studentId, currentUserId, currentUserEmail, staffMode)
+            else repository.observeProgress(studentId, currentUserId, currentUserEmail, staffMode, admin)
         }
         .toUiState(TAG, "Failed to load academic progress")
 
     val examsState: StateFlow<UiState<List<ExamResult>>> = activeStudentKey
-        .flatMapLatest { (studentId, staffMode) ->
+        .flatMapLatest { (studentId, staffMode, admin) ->
             if (studentId.isNullOrBlank()) flowOf(emptyList())
-            else repository.observeExams(studentId, currentUserId, currentUserEmail, staffMode)
+            else repository.observeExams(studentId, currentUserId, currentUserEmail, staffMode, admin)
         }
         .toUiState(TAG, "Failed to load exam results")
 
     val homeworkState: StateFlow<UiState<List<HomeworkItem>>> = activeStudentKey
-        .flatMapLatest { (studentId, staffMode) ->
+        .flatMapLatest { (studentId, staffMode, admin) ->
             if (studentId.isNullOrBlank()) flowOf(emptyList())
-            else repository.observeHomework(studentId, currentUserId, currentUserEmail, staffMode)
+            else repository.observeHomework(studentId, currentUserId, currentUserEmail, staffMode, admin)
         }
         .toUiState(TAG, "Failed to load homework")
 
     val disciplineState: StateFlow<UiState<List<DisciplineRemark>>> = activeStudentKey
-        .flatMapLatest { (studentId, staffMode) ->
+        .flatMapLatest { (studentId, staffMode, admin) ->
             if (studentId.isNullOrBlank()) flowOf(emptyList())
-            else repository.observeDiscipline(studentId, currentUserId, currentUserEmail, staffMode)
+            else repository.observeDiscipline(studentId, currentUserId, currentUserEmail, staffMode, admin)
         }
         .toUiState(TAG, "Failed to load discipline remarks")
 
     val feesState: StateFlow<UiState<List<FeeRecord>>> = activeStudentKey
-        .flatMapLatest { (studentId, staffMode) ->
+        .flatMapLatest { (studentId, staffMode, admin) ->
             if (studentId.isNullOrBlank()) flowOf(emptyList())
-            else repository.observeFees(studentId, currentUserId, currentUserEmail, staffMode)
+            else repository.observeFees(studentId, currentUserId, currentUserEmail, staffMode, admin)
         }
         .toUiState(TAG, "Failed to load fees")
 
@@ -178,13 +188,36 @@ class MadrasaViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), MadrasaInfo())
 
-    val linkRequestsState: StateFlow<UiState<List<LinkRequest>>> = isStaffPortalActive
-        .flatMapLatest { staffMode -> repository.observeLinkRequests(currentUserId, staffMode) }
-        .toUiState(TAG, "Failed to load link requests")
+    val linkRequestsState: StateFlow<UiState<List<LinkRequest>>> =
+        combine(isStaffPortalActive, isAdminUser) { staffMode, admin -> staffMode to admin }
+            .flatMapLatest { (staffMode, admin) -> repository.observeLinkRequests(currentUserId, staffMode, admin) }
+            .toUiState(TAG, "Failed to load link requests")
 
-    val staffListState: StateFlow<List<StaffMember>> = isStaffUser
-        .flatMapLatest { staff ->
-            if (staff) repository.observeStaffList(currentUserId)
+    val staffListState: StateFlow<List<StaffMember>> = isAdminUser
+        .flatMapLatest { admin ->
+            if (admin) repository.observeStaffList(currentUserId, true)
+            else flowOf(emptyList())
+        }
+        .catch { error ->
+            if (error is CancellationException) throw error
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
+
+    val adminAccessList: StateFlow<List<AdminAccessEntry>> = isAdminUser
+        .flatMapLatest { admin ->
+            if (admin) repository.observeAdminAccessList(currentUserId, true)
+            else flowOf(emptyList())
+        }
+        .catch { error ->
+            if (error is CancellationException) throw error
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
+
+    val emailStaffList: StateFlow<List<EmailStaffEntry>> = isAdminUser
+        .flatMapLatest { admin ->
+            if (admin) repository.observeEmailStaffList(currentUserId, true)
             else flowOf(emptyList())
         }
         .catch { error ->
@@ -312,6 +345,56 @@ class MadrasaViewModel(
     fun addStaffMember(staffUid: String, name: String, email: String, designation: String) =
         runMutation("Staff teacher added") {
             repository.addStaffMember(staffUid, name, email, designation)
+        }
+
+    fun deleteStudent(studentId: String) =
+        runMutation("Student deleted") {
+            repository.deleteStudent(studentId)
+        }
+
+    fun deleteProgress(studentId: String, progressId: String) =
+        runMutation("Progress entry deleted") {
+            repository.deleteProgress(studentId, progressId)
+        }
+
+    fun deleteExamResult(studentId: String, examId: String) =
+        runMutation("Exam entry deleted") {
+            repository.deleteExamResult(studentId, examId)
+        }
+
+    fun deleteHomework(studentId: String, homeworkId: String) =
+        runMutation("Homework removed") {
+            repository.deleteHomework(studentId, homeworkId)
+        }
+
+    fun deleteDisciplineRemark(studentId: String, remarkId: String) =
+        runMutation("Conduct remark deleted") {
+            repository.deleteDisciplineRemark(studentId, remarkId)
+        }
+
+    fun deleteFeeRecord(studentId: String, feeId: String) =
+        runMutation("Fee record deleted") {
+            repository.deleteFeeRecord(studentId, feeId)
+        }
+
+    fun addAdminByEmail(email: String, name: String) =
+        runMutation("Co-Admin added") {
+            repository.addAdminByEmail(email, name)
+        }
+
+    fun removeAdminByEmail(email: String) =
+        runMutation("Co-Admin removed") {
+            repository.removeAdminByEmail(email)
+        }
+
+    fun addStaffByEmail(email: String, name: String, designation: String) =
+        runMutation("Teacher added by Gmail") {
+            repository.addStaffByEmail(email, name, designation)
+        }
+
+    fun removeStaffByEmail(email: String) =
+        runMutation("Teacher removed") {
+            repository.removeStaffByEmail(email)
         }
 
     private companion object {

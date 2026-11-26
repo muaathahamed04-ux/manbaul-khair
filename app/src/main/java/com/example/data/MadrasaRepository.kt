@@ -3,8 +3,10 @@ package com.example.data
 import android.content.Context
 import com.example.R
 import com.example.model.AcademicProgress
+import com.example.model.AdminAccessEntry
 import com.example.model.AttendanceRecord
 import com.example.model.DisciplineRemark
+import com.example.model.EmailStaffEntry
 import com.example.model.ExamResult
 import com.example.model.FeeRecord
 import com.example.model.HomeworkItem
@@ -25,8 +27,10 @@ import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
@@ -80,21 +84,58 @@ class MadrasaRepository(
         )
     }
 
-    fun observeIsStaff(uid: String): Flow<Boolean> = flow {
+    private fun isEmailFormatValid(email: String): Boolean =
+        email.matches(Regex("^[^/\\s@]+@[^/\\s@]+\\.[^/\\s@]+$")) && email.length in 3..120
+
+    fun observeIsAdmin(uid: String, email: String): Flow<Boolean> = flow {
         if (isBootstrappedAdmin()) {
             emit(true)
             return@flow
         }
-        val path = "staff/$uid"
+        val normalized = email.trim().lowercase()
+        val verified = auth.currentUser?.isEmailVerified == true
+        if (!verified || !isEmailFormatValid(normalized)) {
+            emit(false)
+            return@flow
+        }
+        val path = "admins/$normalized"
         emitAll(
-            db.collection("staff").document(uid)
+            db.collection("admins").document(normalized)
                 .snapshots()
                 .map { snap ->
-                    val staff = snap.toObject(StaffMember::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                    snap.exists() && (staff?.active != false)
+                    val entry = snap.toObject(AdminAccessEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    snap.exists() && (entry?.active != false)
                 }
                 .handleStreamError(uid, path, OperationType.GET)
         )
+    }
+
+    fun observeIsStaff(uid: String, email: String): Flow<Boolean> {
+        val adminFlow = observeIsAdmin(uid, email)
+        val uidStaffFlow = db.collection("staff").document(uid)
+            .snapshots()
+            .map { snap ->
+                val staff = snap.toObject(StaffMember::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                snap.exists() && (staff?.active != false)
+            }
+            .handleStreamError(uid, "staff/$uid", OperationType.GET)
+
+        val normalized = email.trim().lowercase()
+        val emailStaffFlow = if (auth.currentUser?.isEmailVerified == true && isEmailFormatValid(normalized)) {
+            db.collection("staff_by_email").document(normalized)
+                .snapshots()
+                .map { snap ->
+                    val staff = snap.toObject(EmailStaffEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    snap.exists() && (staff?.active != false)
+                }
+                .handleStreamError(uid, "staff_by_email/$normalized", OperationType.GET)
+        } else {
+            flowOf(false)
+        }
+
+        return combine(adminFlow, uidStaffFlow, emailStaffFlow) { isAdmin, isUidStaff, isEmailStaff ->
+            isAdmin || isUidStaff || isEmailStaff
+        }
     }
 
     fun observeStudentsForParent(uid: String, email: String): Flow<List<Student>> = flow {
@@ -114,9 +155,9 @@ class MadrasaRepository(
         )
     }
 
-    fun observeStudentsForStaff(uid: String): Flow<List<Student>> = flow {
+    fun observeStudentsForStaff(uid: String, isAdmin: Boolean): Flow<List<Student>> = flow {
         val path = "students"
-        val query = if (isBootstrappedAdmin()) {
+        val query = if (isAdmin || isBootstrappedAdmin()) {
             db.collection("students")
         } else {
             db.collection("students").whereArrayContains("teacherUids", uid)
@@ -137,12 +178,13 @@ class MadrasaRepository(
         uid: String,
         email: String,
         staffMode: Boolean,
+        isAdmin: Boolean,
         clazz: Class<T>
     ): Flow<List<T>> = flow {
         val path = "students/$studentId/$subcollection"
         val base = db.collection("students").document(studentId).collection(subcollection)
         val query = when {
-            staffMode && isBootstrappedAdmin() -> base
+            staffMode && (isAdmin || isBootstrappedAdmin()) -> base
             staffMode -> base.whereArrayContains("teacherUids", uid)
             email.isNotBlank() && auth.currentUser?.isEmailVerified == true -> base.whereEqualTo("parentEmail", email)
             else -> base.whereEqualTo("parentUid", uid)
@@ -154,28 +196,28 @@ class MadrasaRepository(
         )
     }
 
-    fun observeAttendance(studentId: String, uid: String, email: String, staffMode: Boolean): Flow<List<AttendanceRecord>> =
-        observeStudentSubcollection(studentId, "attendance", uid, email, staffMode, AttendanceRecord::class.java)
+    fun observeAttendance(studentId: String, uid: String, email: String, staffMode: Boolean, isAdmin: Boolean): Flow<List<AttendanceRecord>> =
+        observeStudentSubcollection(studentId, "attendance", uid, email, staffMode, isAdmin, AttendanceRecord::class.java)
             .map { list -> list.sortedByDescending { it.dateKey } }
 
-    fun observeProgress(studentId: String, uid: String, email: String, staffMode: Boolean): Flow<List<AcademicProgress>> =
-        observeStudentSubcollection(studentId, "progress", uid, email, staffMode, AcademicProgress::class.java)
+    fun observeProgress(studentId: String, uid: String, email: String, staffMode: Boolean, isAdmin: Boolean): Flow<List<AcademicProgress>> =
+        observeStudentSubcollection(studentId, "progress", uid, email, staffMode, isAdmin, AcademicProgress::class.java)
             .map { list -> list.sortedByDescending { it.recordedDate } }
 
-    fun observeExams(studentId: String, uid: String, email: String, staffMode: Boolean): Flow<List<ExamResult>> =
-        observeStudentSubcollection(studentId, "exams", uid, email, staffMode, ExamResult::class.java)
+    fun observeExams(studentId: String, uid: String, email: String, staffMode: Boolean, isAdmin: Boolean): Flow<List<ExamResult>> =
+        observeStudentSubcollection(studentId, "exams", uid, email, staffMode, isAdmin, ExamResult::class.java)
             .map { list -> list.sortedByDescending { it.examDate } }
 
-    fun observeHomework(studentId: String, uid: String, email: String, staffMode: Boolean): Flow<List<HomeworkItem>> =
-        observeStudentSubcollection(studentId, "homework", uid, email, staffMode, HomeworkItem::class.java)
+    fun observeHomework(studentId: String, uid: String, email: String, staffMode: Boolean, isAdmin: Boolean): Flow<List<HomeworkItem>> =
+        observeStudentSubcollection(studentId, "homework", uid, email, staffMode, isAdmin, HomeworkItem::class.java)
             .map { list -> list.sortedByDescending { it.dueDate } }
 
-    fun observeDiscipline(studentId: String, uid: String, email: String, staffMode: Boolean): Flow<List<DisciplineRemark>> =
-        observeStudentSubcollection(studentId, "discipline", uid, email, staffMode, DisciplineRemark::class.java)
+    fun observeDiscipline(studentId: String, uid: String, email: String, staffMode: Boolean, isAdmin: Boolean): Flow<List<DisciplineRemark>> =
+        observeStudentSubcollection(studentId, "discipline", uid, email, staffMode, isAdmin, DisciplineRemark::class.java)
             .map { list -> list.sortedByDescending { it.recordedDate } }
 
-    fun observeFees(studentId: String, uid: String, email: String, staffMode: Boolean): Flow<List<FeeRecord>> =
-        observeStudentSubcollection(studentId, "fees", uid, email, staffMode, FeeRecord::class.java)
+    fun observeFees(studentId: String, uid: String, email: String, staffMode: Boolean, isAdmin: Boolean): Flow<List<FeeRecord>> =
+        observeStudentSubcollection(studentId, "fees", uid, email, staffMode, isAdmin, FeeRecord::class.java)
             .map { list -> list.sortedByDescending { it.dueDate } }
 
     fun observeNotices(uid: String): Flow<List<Notice>> = flow {
@@ -206,9 +248,9 @@ class MadrasaRepository(
         )
     }
 
-    fun observeLinkRequests(uid: String, staffMode: Boolean): Flow<List<LinkRequest>> = flow {
+    fun observeLinkRequests(uid: String, staffMode: Boolean, isAdmin: Boolean): Flow<List<LinkRequest>> = flow {
         val path = "link_requests"
-        val query = if (staffMode && isBootstrappedAdmin()) {
+        val query = if (staffMode && (isAdmin || isBootstrappedAdmin())) {
             db.collection("link_requests")
         } else {
             db.collection("link_requests").whereEqualTo("parentUid", uid)
@@ -223,8 +265,8 @@ class MadrasaRepository(
         )
     }
 
-    fun observeStaffList(uid: String): Flow<List<StaffMember>> = flow {
-        if (!isBootstrappedAdmin()) {
+    fun observeStaffList(uid: String, isAdmin: Boolean): Flow<List<StaffMember>> = flow {
+        if (!isAdmin && !isBootstrappedAdmin()) {
             emit(emptyList())
             return@flow
         }
@@ -233,6 +275,34 @@ class MadrasaRepository(
             db.collection("staff")
                 .snapshots()
                 .map { snap -> snap.toObjects(StaffMember::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .handleStreamError(uid, path, OperationType.LIST)
+        )
+    }
+
+    fun observeAdminAccessList(uid: String, isAdmin: Boolean): Flow<List<AdminAccessEntry>> = flow {
+        if (!isAdmin && !isBootstrappedAdmin()) {
+            emit(emptyList())
+            return@flow
+        }
+        val path = "admins"
+        emitAll(
+            db.collection("admins")
+                .snapshots()
+                .map { snap -> snap.toObjects(AdminAccessEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .handleStreamError(uid, path, OperationType.LIST)
+        )
+    }
+
+    fun observeEmailStaffList(uid: String, isAdmin: Boolean): Flow<List<EmailStaffEntry>> = flow {
+        if (!isAdmin && !isBootstrappedAdmin()) {
+            emit(emptyList())
+            return@flow
+        }
+        val path = "staff_by_email"
+        emitAll(
+            db.collection("staff_by_email")
+                .snapshots()
+                .map { snap -> snap.toObjects(EmailStaffEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, path, OperationType.LIST)
         )
     }
@@ -644,6 +714,8 @@ class MadrasaRepository(
         return try {
             requireUserId()
             require(info.phone.isNotBlank() && info.address.isNotBlank()) { "Address and phone are required" }
+            require(info.bannerImageBase64.length <= 450000) { "Banner image is too large. Choose a smaller photo." }
+            require(info.backgroundImageBase64.length <= 450000) { "Background image is too large. Choose a smaller photo." }
             val payload = mapOf(
                 "collegeName" to info.collegeName.trim().ifBlank { "Manbaul Khairath Islamic College" }.take(100),
                 "arabicName" to info.arabicName.trim().ifBlank { "المدرسة المنبع الخيرات" }.take(100),
@@ -655,6 +727,15 @@ class MadrasaRepository(
                 "officeHours" to info.officeHours.trim().ifBlank { "Mon - Sat, 8:00 AM - 4:30 PM" }.take(100),
                 "principalName" to info.principalName.trim().ifBlank { "Principal Office" }.take(80),
                 "visibility" to "public",
+                "bannerImageBase64" to info.bannerImageBase64,
+                "backgroundImageBase64" to info.backgroundImageBase64,
+                "backgroundOpacity" to info.backgroundOpacity.coerceIn(0, 55),
+                "cardOpacity" to info.cardOpacity.coerceIn(75, 100),
+                "welcomeBannerTitle" to info.welcomeBannerTitle.trim().take(120),
+                "welcomeBannerMessage" to info.welcomeBannerMessage.trim().take(320),
+                "defaultFeeCurrency" to info.defaultFeeCurrency.trim().ifBlank { "LKR" }.take(8),
+                "defaultMonthlyFee" to info.defaultMonthlyFee.coerceIn(0L, 1_000_000L),
+                "customClassesCsv" to info.customClassesCsv.trim().take(400),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             db.collection("madrasa_info").document("main").set(payload).await()
@@ -666,6 +747,56 @@ class MadrasaRepository(
             Result.failure(e)
         }
     }
+
+    suspend fun deleteStudent(studentId: String): Result<Unit> {
+        val docPath = "students/$studentId"
+        return try {
+            requireUserId()
+            require(studentId.isNotBlank())
+            db.collection("students").document(studentId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun deleteStudentSubcollectionDoc(
+        studentId: String,
+        subcollection: String,
+        docId: String
+    ): Result<Unit> {
+        val docPath = "students/$studentId/$subcollection/$docId"
+        return try {
+            requireUserId()
+            require(studentId.isNotBlank() && docId.isNotBlank())
+            db.collection("students").document(studentId)
+                .collection(subcollection).document(docId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteProgress(studentId: String, progressId: String): Result<Unit> =
+        deleteStudentSubcollectionDoc(studentId, "progress", progressId)
+
+    suspend fun deleteExamResult(studentId: String, examId: String): Result<Unit> =
+        deleteStudentSubcollectionDoc(studentId, "exams", examId)
+
+    suspend fun deleteHomework(studentId: String, homeworkId: String): Result<Unit> =
+        deleteStudentSubcollectionDoc(studentId, "homework", homeworkId)
+
+    suspend fun deleteDisciplineRemark(studentId: String, remarkId: String): Result<Unit> =
+        deleteStudentSubcollectionDoc(studentId, "discipline", remarkId)
+
+    suspend fun deleteFeeRecord(studentId: String, feeId: String): Result<Unit> =
+        deleteStudentSubcollectionDoc(studentId, "fees", feeId)
 
     suspend fun submitLinkRequest(
         parentEmail: String,
@@ -756,6 +887,91 @@ class MadrasaRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addAdminByEmail(email: String, name: String): Result<Unit> {
+        val cleanEmail = email.trim().lowercase()
+        val docPath = "admins/$cleanEmail"
+        return try {
+            requireUserId()
+            val addedBy = auth.currentUser?.email?.trim()?.lowercase().orEmpty().ifBlank { "admin@manbaul.edu" }
+            require(isEmailFormatValid(cleanEmail)) { "Enter a valid Gmail address" }
+            require(name.isNotBlank()) { "Admin name is required" }
+            val payload = mapOf(
+                "email" to cleanEmail,
+                "name" to name.trim().take(80),
+                "active" to true,
+                "addedByEmail" to addedBy.take(120),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection("admins").document(cleanEmail).set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeAdminByEmail(email: String): Result<Unit> {
+        val cleanEmail = email.trim().lowercase()
+        val docPath = "admins/$cleanEmail"
+        return try {
+            requireUserId()
+            require(isEmailFormatValid(cleanEmail)) { "Invalid email" }
+            db.collection("admins").document(cleanEmail).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addStaffByEmail(email: String, name: String, designation: String): Result<Unit> {
+        val cleanEmail = email.trim().lowercase()
+        val docPath = "staff_by_email/$cleanEmail"
+        return try {
+            requireUserId()
+            val addedBy = auth.currentUser?.email?.trim()?.lowercase().orEmpty().ifBlank { "admin@manbaul.edu" }
+            require(isEmailFormatValid(cleanEmail)) { "Enter a valid Gmail address" }
+            require(name.isNotBlank() && designation.isNotBlank()) { "Name and designation required" }
+            val payload = mapOf(
+                "email" to cleanEmail,
+                "name" to name.trim().take(80),
+                "designation" to designation.trim().take(60),
+                "active" to true,
+                "addedByEmail" to addedBy.take(120),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection("staff_by_email").document(cleanEmail).set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeStaffByEmail(email: String): Result<Unit> {
+        val cleanEmail = email.trim().lowercase()
+        val docPath = "staff_by_email/$cleanEmail"
+        return try {
+            requireUserId()
+            require(isEmailFormatValid(cleanEmail)) { "Invalid email" }
+            db.collection("staff_by_email").document(cleanEmail).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
     }

@@ -64,6 +64,7 @@ import com.example.model.FeeStatus
 import com.example.model.HomeworkItem
 import com.example.model.HomeworkStatus
 import com.example.model.LinkRequest
+import com.example.model.MadrasaInfo
 import com.example.model.MadrasaSection
 import com.example.model.Notice
 import com.example.model.QualityRating
@@ -72,6 +73,7 @@ import com.example.model.StudentGender
 import com.example.model.UiState
 import com.example.ui.components.EmptyMadrasaState
 import com.example.ui.components.LinkChildDialog
+import com.example.ui.components.MadrasaBannerImage
 import com.example.ui.components.StatusPill
 import com.example.ui.components.StudentSelectorBar
 import com.example.ui.theme.AbsentCrimson
@@ -87,6 +89,7 @@ import java.util.Locale
 @Composable
 fun ParentDashboardScreen(
     strings: AppStrings,
+    madrasaInfo: MadrasaInfo,
     studentsState: UiState<List<Student>>,
     selectedStudent: Student?,
     attendanceState: UiState<List<AttendanceRecord>>,
@@ -140,8 +143,17 @@ fun ParentDashboardScreen(
             if (students.isEmpty() || selectedStudent == null) {
                 LazyColumn(
                     modifier = modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 24.dp)
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (madrasaInfo.welcomeBannerTitle.isNotBlank() ||
+                        madrasaInfo.welcomeBannerMessage.isNotBlank() ||
+                        madrasaInfo.bannerImageBase64.isNotBlank()
+                    ) {
+                        item {
+                            AdminWelcomeBannerCard(madrasaInfo = madrasaInfo)
+                        }
+                    }
                     item {
                         EmptyMadrasaState(
                             title = strings.noStudentsTitle,
@@ -189,6 +201,17 @@ fun ParentDashboardScreen(
                 contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (madrasaInfo.welcomeBannerTitle.isNotBlank() ||
+                    madrasaInfo.welcomeBannerMessage.isNotBlank() ||
+                    madrasaInfo.bannerImageBase64.isNotBlank()
+                ) {
+                    item {
+                        AdminWelcomeBannerCard(
+                            madrasaInfo = madrasaInfo,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
                 item {
                     Column(modifier = Modifier.padding(top = 8.dp)) {
                         Text(
@@ -620,6 +643,55 @@ private fun LinkRequestsSummaryCard(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminWelcomeBannerCard(
+    madrasaInfo: MadrasaInfo,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .testTag("admin_welcome_banner"),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column {
+            if (madrasaInfo.bannerImageBase64.isNotBlank()) {
+                MadrasaBannerImage(
+                    bannerBase64 = madrasaInfo.bannerImageBase64,
+                    contentDescription = stringResource(R.string.cd_madrasa_banner),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(135.dp)
+                        .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                )
+            }
+            if (madrasaInfo.welcomeBannerTitle.isNotBlank() || madrasaInfo.welcomeBannerMessage.isNotBlank()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    if (madrasaInfo.welcomeBannerTitle.isNotBlank()) {
+                        Text(
+                            text = madrasaInfo.welcomeBannerTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (madrasaInfo.welcomeBannerMessage.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = madrasaInfo.welcomeBannerMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
