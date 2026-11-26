@@ -120,7 +120,8 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val detail = e.message?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+            onAuthError(context.getString(R.string.error_signin_cancelled) + detail)
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: context.getString(R.string.error_signin_failed))

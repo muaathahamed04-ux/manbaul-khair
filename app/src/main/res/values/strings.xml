@@ -6,6 +6,7 @@
     <string name="error_signin_config">Google Sign-In configuration missing.</string>
     <string name="error_unexpected_credential">Unexpected sign-in credential.</string>
     <string name="error_signin_failed">Sign in failed. Please try again.</string>
+    <string name="error_signin_cancelled">Google Sign-In was cancelled or blocked by Play Services.</string>
     <string name="cd_madrasa_banner">Manbaul Khairath Islamic College courtyard illustration</string>
     <string name="cd_student_avatar">Student profile avatar</string>
     <string name="cd_empty_illustration">Quran stand illustration</string>
