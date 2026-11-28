@@ -424,7 +424,7 @@ function renderParentBody(s) {
       <div class="subtabs">
         ${tabs.map(([id, lbl]) => `<button class="subtab ${state.acadSubTab === id ? "active" : ""}" data-acad-sub="${id}">${escapeHtml(lbl)}</button>`).join("")}
       </div>
-      ${renderRecordsList(state[state.acadSubTab] || [], state.acadSubTab, s, false, true, false, stu)}
+      ${renderRecordsList(state[state.acadSubTab] || [], state.acadSubTab, s, false, false, false, stu)}
     `;
   }
 
@@ -536,7 +536,7 @@ function renderStaffBody(s) {
         ${tabs.map(([id, lbl]) => `<button class="subtab ${state.recSubTab === id ? "active" : ""}" data-rec-sub="${id}">${escapeHtml(lbl)}</button>`).join("")}
       </div>
       ${stu ? `<button class="btn btn-primary btn-full" id="addRecBtn">+ Add ${escapeHtml(tabs.find((x) => x[0] === state.recSubTab)?.[1] || "Record")} for ${escapeHtml(stu.fullName)}</button>` : ""}
-      ${stu ? renderRecordsList(state[state.recSubTab] || [], state.recSubTab, s, state.isAdmin, false, true, stu) : ""}
+      ${stu ? renderRecordsList(state[state.recSubTab] || [], state.recSubTab, s, state.isAdmin, true, true, stu) : ""}
     `;
   }
 

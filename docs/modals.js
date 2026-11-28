@@ -143,7 +143,7 @@ export function openStudentModal({ user, student, madrasaInfo, s, showToast }) {
     <div class="field-group">
       <label>Section & Gender</label>
       <div class="chip-wrap">
-        ${["HIFZ", "ALIM_KITAB", "NAZIRA"].map((sec) => `<button type="button" class="chip-btn ${selectedSection === sec ? "active" : ""}" data-sec="${sec}">${sec}</button>`).join("")}
+        ${["HIFZ", "KITAB", "NAZIRA", "ALIM"].map((sec) => `<button type="button" class="chip-btn ${selectedSection === sec ? "active" : ""}" data-sec="${sec}">${sec}</button>`).join("")}
         ${["BOY", "GIRL"].map((g) => `<button type="button" class="chip-btn ${selectedGender === g ? "active" : ""}" data-gen="${g}">${g}</button>`).join("")}
       </div>
     </div>
@@ -208,7 +208,7 @@ export function openRecordModal({ type, user, student, madrasaInfo, s, showToast
     progress: `
       <h3 style="margin:0;">Add Hifz / Kitab Progress — ${escapeHtml(student.fullName)}</h3>
       <div class="field-group"><label>Category</label>
-        <select id="recCat"><option value="HIFZ">Hifz</option><option value="KITAB">Kitab</option><option value="TAJWEED">Tajweed</option><option value="REVISION">Revision</option></select>
+        <select id="recCat"><option value="HIFZ">Hifz</option><option value="KITAB">Kitab</option><option value="NAZIRA">Nazira</option><option value="ACADEMIC">Academic</option></select>
       </div>
       <div class="field-group"><label>Subject / Surah *</label><input class="input" id="recSub" placeholder="Surah Yaseen / Hidayah" /></div>
       <div class="field-group"><label>Current Lesson / Ayah *</label><input class="input" id="recLes" placeholder="Ayah 1 - 25 / Page 14" /></div>
@@ -246,7 +246,7 @@ export function openRecordModal({ type, user, student, madrasaInfo, s, showToast
       <h3 style="margin:0;">Add Conduct Note — ${escapeHtml(student.fullName)}</h3>
       <div class="grid-2">
         <div class="field-group"><label>Category</label>
-          <select id="diCat"><option value="ADAB">Adab</option><option value="BEHAVIOR">Behavior</option><option value="ACHIEVEMENT">Achievement</option></select>
+          <select id="diCat"><option value="CONDUCT">Conduct</option><option value="UNIFORM">Uniform</option><option value="RESPECT">Respect</option><option value="ACHIEVEMENT">Achievement</option><option value="ATTENTION">Attention</option></select>
         </div>
         <div class="field-group"><label>Severity</label>
           <select id="diSev"><option value="POSITIVE">Positive</option><option value="ADVISORY">Advisory</option><option value="NEEDS_ATTENTION">Needs Attention</option></select>
@@ -359,7 +359,7 @@ export function openNoticeModal({ user, s, showToast }) {
     <div class="field-group"><label>Message (Tamil)</label><textarea id="ntBodyTa"></textarea></div>
     <div class="grid-2">
       <div class="field-group"><label>Category</label>
-        <select id="ntCat"><option value="GENERAL">General</option><option value="EVENT">Event</option><option value="EXAM">Exam</option><option value="HOLIDAY">Holiday</option><option value="URGENT">Urgent</option></select>
+        <select id="ntCat"><option value="GENERAL">General</option><option value="EVENT">Event</option><option value="MEETING">Meeting</option><option value="HOLIDAY">Holiday</option></select>
       </div>
       <div class="field-group"><label>Event Date</label><input class="input" id="ntDate" value="${todayKey()}" /></div>
     </div>

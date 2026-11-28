@@ -222,7 +222,7 @@ export async function upsertStudent(uid, student) {
     classLevel: (student.classLevel || "").trim().slice(0, 60),
     section: student.section || "HIFZ",
     gender: student.gender || "BOY",
-    parentName: (student.parentName || "").trim().slice(0, 80),
+    parentName: (student.parentName || "Parent").trim().slice(0, 80) || "Parent",
     parentEmail: (student.parentEmail || "").trim().toLowerCase().slice(0, 120),
     parentUid: (student.parentUid || "").trim().slice(0, 128),
     parentPhone: (student.parentPhone || "").trim().slice(0, 30),
@@ -306,7 +306,7 @@ export function addHomework(uid, student, h) {
     ...subBaseFields(uid, student),
     title: h.title.trim().slice(0, 100),
     subject: h.subject.trim().slice(0, 80),
-    description: h.description.trim().slice(0, 400),
+    description: (h.description || h.title).trim().slice(0, 400) || "Homework assigned",
     dueDate: h.dueDate.trim().slice(0, 16),
     homeworkType: h.homeworkType,
     status: "ASSIGNED"
@@ -325,7 +325,7 @@ export function addDiscipline(uid, student, d) {
     ...subBaseFields(uid, student),
     category: d.category,
     title: d.title.trim().slice(0, 100),
-    notes: d.notes.trim().slice(0, 400),
+    notes: (d.notes || d.title).trim().slice(0, 400) || "Noted by Madrasa",
     severity: d.severity,
     recordedDate: d.recordedDate.trim().slice(0, 16),
     recordedByName: (d.recordedByName || "Madrasa Ustad").trim().slice(0, 80)
