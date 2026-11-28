@@ -421,14 +421,30 @@ export function submitLinkRequest(user, phone, admissionNo, studentName, note) {
   });
 }
 
-export async function resolveLinkRequest(req, approve, matchingStudent) {
-  if (approve && matchingStudent) {
-    await updateDoc(doc(db, "students", matchingStudent.id), {
-      parentUid: req.parentUid,
-      parentEmail: req.parentEmail,
-      parentPhone: req.parentPhone || matchingStudent.parentPhone || "",
-      updatedAt: serverTimestamp()
-    });
+export async function resolveLinkRequest(uid, req, approve, matchingStudent, defaultClass = "Hifz A") {
+  const cleanEmail = (req.parentEmail || "").trim().toLowerCase().slice(0, 120);
+  if (approve) {
+    if (matchingStudent) {
+      await updateDoc(doc(db, "students", matchingStudent.id), {
+        parentUid: req.parentUid || "",
+        parentEmail: cleanEmail,
+        parentName: (req.parentName || matchingStudent.parentName || "Parent").trim().slice(0, 80) || "Parent",
+        parentPhone: (req.parentPhone || matchingStudent.parentPhone || "").trim().slice(0, 30),
+        updatedAt: serverTimestamp()
+      });
+    } else {
+      await upsertStudent(uid, {
+        admissionNo: req.admissionNo,
+        fullName: req.studentName,
+        classLevel: defaultClass || "Hifz A",
+        section: "HIFZ",
+        gender: "BOY",
+        parentName: req.parentName || "Parent",
+        parentEmail: cleanEmail,
+        parentUid: req.parentUid || "",
+        parentPhone: req.parentPhone || ""
+      });
+    }
   }
   await updateDoc(doc(db, "link_requests", req.id), {
     status: approve ? "approved" : "rejected",

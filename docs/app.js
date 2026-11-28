@@ -548,16 +548,22 @@ function renderStaffBody(s) {
         <button class="btn btn-outline btn-full" id="openBrandingBtn">Photos, Transparency Glass & Defaults</button>
         <button class="btn btn-outline btn-full" id="openTeamBtn">Manage Co-Admins & Teachers (Gmail)</button>
       </div>
-      ${state.linkRequests.filter((r) => r.status === "pending").map((r) => `
+      ${state.linkRequests.filter((r) => r.status === "pending").map((r) => {
+        const match = state.students.find((st) => (st.admissionNo || "").trim().toLowerCase() === (r.admissionNo || "").trim().toLowerCase());
+        return `
         <div class="glass-card card-pad">
           <strong>Link Request: ${escapeHtml(r.studentName)} (${escapeHtml(r.admissionNo)})</strong>
           <div class="muted">Parent: ${escapeHtml(r.parentName)} (${escapeHtml(r.parentEmail)})</div>
+          <div class="small-label" style="margin-top:4px; color:${match ? "var(--present)" : "var(--gold)"};">
+            ${match ? `Matches student: ${escapeHtml(match.fullName)}` : "Approving will enroll as a new student & link this parent"}
+          </div>
           <div class="row" style="margin-top:8px;">
             <button class="btn btn-present btn-sm" data-req-ok="${escapeHtml(r.id)}">${escapeHtml(s.approveLabel)}</button>
             <button class="btn btn-absent btn-sm" data-req-no="${escapeHtml(r.id)}">${escapeHtml(s.rejectLabel)}</button>
           </div>
         </div>
-      `).join("")}
+      `;
+      }).join("")}
     ` : ""}
     <div class="glass-card card-pad row-between">
       <strong>Notices & Events</strong>
@@ -722,9 +728,14 @@ function bindEvents() {
     const id = b.dataset.reqOk || b.dataset.reqNo;
     const req = state.linkRequests.find((r) => r.id === id);
     if (!req) return;
-    const match = state.students.find((st) => (st.admissionNo || "").toLowerCase() === (req.admissionNo || "").toLowerCase());
-    await resolveLinkRequest(req, approve, match);
-    showToast(approve ? "Approved & linked" : "Request rejected");
+    const match = state.students.find((st) => (st.admissionNo || "").trim().toLowerCase() === (req.admissionNo || "").trim().toLowerCase());
+    const defaultClass = (state.madrasaInfo?.customClassesCsv || "").split(",").map((x) => x.trim()).filter(Boolean)[0] || "Hifz A";
+    try {
+      await resolveLinkRequest(state.user.uid, req, approve, match, defaultClass);
+      showToast(approve ? (match ? "Approved & linked to student" : "Student enrolled & parent linked") : "Request rejected");
+    } catch (e) {
+      showToast(e.message || "Action failed");
+    }
   }));
 }
 

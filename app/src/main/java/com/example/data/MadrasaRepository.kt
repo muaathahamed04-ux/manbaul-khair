@@ -834,20 +834,47 @@ class MadrasaRepository(
         }
     }
 
-    suspend fun resolveLinkRequest(request: LinkRequest, approve: Boolean, matchingStudent: Student?): Result<Unit> {
+    suspend fun resolveLinkRequest(
+        request: LinkRequest,
+        approve: Boolean,
+        matchingStudent: Student?,
+        defaultClass: String = "Hifz A"
+    ): Result<Unit> {
         val docPath = "link_requests/${request.id}"
         return try {
             requireUserId()
-            if (approve && matchingStudent != null) {
-                db.collection("students").document(matchingStudent.id)
-                    .update(
-                        mapOf(
-                            "parentUid" to request.parentUid,
-                            "parentEmail" to request.parentEmail,
-                            "parentPhone" to request.parentPhone.ifBlank { matchingStudent.parentPhone },
-                            "updatedAt" to FieldValue.serverTimestamp()
+            val cleanParentEmail = request.parentEmail.trim().lowercase()
+            if (approve) {
+                if (matchingStudent != null) {
+                    db.collection("students").document(matchingStudent.id)
+                        .update(
+                            mapOf(
+                                "parentUid" to request.parentUid,
+                                "parentEmail" to cleanParentEmail,
+                                "parentName" to request.parentName.trim().ifBlank { matchingStudent.parentName.ifBlank { "Parent" } }.take(80),
+                                "parentPhone" to request.parentPhone.trim().ifBlank { matchingStudent.parentPhone }.take(30),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                } else {
+                    val createResult = upsertStudent(
+                        Student(
+                            admissionNo = request.admissionNo.trim().take(40),
+                            fullName = request.studentName.trim().take(80),
+                            classLevel = defaultClass.trim().ifBlank { "Hifz A" }.take(60),
+                            section = "HIFZ",
+                            gender = "BOY",
+                            parentName = request.parentName.trim().ifBlank { "Parent" }.take(80),
+                            parentEmail = cleanParentEmail,
+                            parentUid = request.parentUid,
+                            parentPhone = request.parentPhone.trim().take(30),
+                            active = true
                         )
-                    ).await()
+                    )
+                    if (createResult.isFailure) {
+                        return Result.failure(createResult.exceptionOrNull() ?: IllegalStateException("Failed to enroll student"))
+                    }
+                }
             }
             db.collection("link_requests").document(request.id)
                 .update(

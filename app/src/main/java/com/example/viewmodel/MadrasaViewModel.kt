@@ -338,8 +338,19 @@ class MadrasaViewModel(
     }
 
     fun resolveLinkRequest(request: LinkRequest, approve: Boolean, matchingStudent: Student?) =
-        runMutation(if (approve) "Parent linked to student" else "Request rejected") {
-            repository.resolveLinkRequest(request, approve, matchingStudent)
+        runMutation(
+            if (approve) {
+                if (matchingStudent != null) "Parent linked to student" else "Student enrolled & parent linked"
+            } else {
+                "Request rejected"
+            }
+        ) {
+            val defaultClass = madrasaInfoState.value.customClassesCsv
+                .split(',')
+                .map { it.trim() }
+                .firstOrNull { it.isNotEmpty() }
+                ?: "Hifz A"
+            repository.resolveLinkRequest(request, approve, matchingStudent, defaultClass)
         }
 
     fun addStaffMember(staffUid: String, name: String, email: String, designation: String) =

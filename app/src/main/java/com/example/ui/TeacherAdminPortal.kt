@@ -185,12 +185,15 @@ fun TeacherAdminStudentsTab(
                         Text("${req.studentName} (${req.admissionNo})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text("Parent: ${req.parentName} • ${req.parentEmail}", style = MaterialTheme.typography.bodySmall)
                         if (matching == null) {
-                            Text("No student matches Admission No '${req.admissionNo}' yet.", style = MaterialTheme.typography.labelSmall, color = AbsentCrimson)
+                            Text(
+                                "New Admission No '${req.admissionNo}' — tapping Approve will enroll as a student & link this parent.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
-                                onClick = { onResolveLinkRequest(req, true, matching) },
-                                enabled = matching != null
+                                onClick = { onResolveLinkRequest(req, true, matching) }
                             ) {
                                 Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
