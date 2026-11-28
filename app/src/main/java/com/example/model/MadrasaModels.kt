@@ -360,6 +360,35 @@ data class LinkRequest(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+data class StudentMessage(
+    @DocumentId val id: String = "",
+    val studentId: String = "",
+    val parentUid: String = "",
+    val parentEmail: String = "",
+    val teacherUids: List<String> = emptyList(),
+    val senderUid: String = "",
+    val senderName: String = "",
+    val senderRole: String = "PARENT",
+    val body: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+fun consecutiveLeaveDays(records: List<AttendanceRecord>): Int {
+    val sorted = records.sortedByDescending { it.dateKey }
+    var count = 0
+    for (rec in sorted) {
+        if (rec.status == AttendanceStatus.ABSENT.name || rec.status == AttendanceStatus.LEAVE.name) {
+            count++
+        } else {
+            break
+        }
+    }
+    return count
+}
+
 fun serverTimestampsForCreate(): Map<String, Any> = mapOf(
     "createdAt" to FieldValue.serverTimestamp(),
     "updatedAt" to FieldValue.serverTimestamp()

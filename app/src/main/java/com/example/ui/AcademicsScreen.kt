@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.i18n.AppStrings
 import com.example.model.AcademicProgress
+import com.example.model.AttendanceRecord
 import com.example.model.DisciplineCategory
 import com.example.model.DisciplineRemark
 import com.example.model.DisciplineSeverity
@@ -48,9 +49,12 @@ import com.example.model.HomeworkType
 import com.example.model.ProgressCategory
 import com.example.model.QualityRating
 import com.example.model.Student
+import com.example.model.StudentMessage
 import com.example.model.UiState
+import com.example.model.consecutiveLeaveDays
 import com.example.ui.components.EmptyMadrasaState
 import com.example.ui.components.StatusPill
+import com.example.ui.components.StudentChatPanel
 import com.example.ui.components.StudentSelectorBar
 import com.example.ui.theme.AbsentCrimson
 import com.example.ui.theme.AbsentCrimsonContainer
@@ -68,10 +72,23 @@ fun AcademicsScreen(
     examsState: UiState<List<ExamResult>>,
     homeworkState: UiState<List<HomeworkItem>>,
     disciplineState: UiState<List<DisciplineRemark>>,
+    attendanceState: UiState<List<AttendanceRecord>>,
+    messagesState: UiState<List<StudentMessage>>,
+    currentUserId: String,
+    officePhone: String,
+    openMessagesInitially: Boolean,
+    onConsumedOpenMessages: () -> Unit,
     onSelectStudent: (String) -> Unit,
+    onSendMessage: (Student, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedSubTab by remember { mutableIntStateOf(0) }
+    var selectedSubTab by remember { mutableIntStateOf(if (openMessagesInitially) 4 else 0) }
+    androidx.compose.runtime.LaunchedEffect(openMessagesInitially) {
+        if (openMessagesInitially) {
+            selectedSubTab = 4
+            onConsumedOpenMessages()
+        }
+    }
 
     if (selectedStudent == null) {
         EmptyMadrasaState(
@@ -86,7 +103,8 @@ fun AcademicsScreen(
         strings.subTabProgress,
         strings.subTabExams,
         strings.subTabHomework,
-        strings.subTabDiscipline
+        strings.subTabDiscipline,
+        strings.subTabChat
     )
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -113,11 +131,24 @@ fun AcademicsScreen(
             }
         }
 
+        val leaveDays = consecutiveLeaveDays((attendanceState as? UiState.Success)?.data.orEmpty())
         when (selectedSubTab) {
             0 -> ProgressTabContent(strings, progressState)
             1 -> ExamsTabContent(strings, examsState)
             2 -> HomeworkTabContent(strings, homeworkState)
-            else -> DisciplineTabContent(strings, disciplineState)
+            3 -> DisciplineTabContent(strings, disciplineState)
+            else -> StudentChatPanel(
+                strings = strings,
+                student = selectedStudent,
+                messagesState = messagesState,
+                currentUserId = currentUserId,
+                isStaffMode = false,
+                isAdminUser = false,
+                consecutiveLeaveDays = leaveDays,
+                contactPhone = officePhone,
+                onSendMessage = { body -> onSendMessage(selectedStudent, body) },
+                onDeleteMessage = {}
+            )
         }
     }
 }

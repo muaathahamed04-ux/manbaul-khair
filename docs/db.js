@@ -361,6 +361,31 @@ export function deleteStudentRecord(studentId, subName, docId) {
   return deleteDoc(doc(db, "students", studentId, subName, docId));
 }
 
+export function sendStudentMessage(uid, student, senderName, senderRole, body) {
+  const cleanBody = (body || "").trim().slice(0, 1000);
+  if (!cleanBody) throw new Error("Message cannot be empty");
+  const cleanRole = ["PARENT", "USTAD", "ADMIN"].includes(senderRole) ? senderRole : "PARENT";
+  const teachers = cleanRole === "PARENT"
+    ? Array.from(new Set((student.teacherUids || []).filter(Boolean))).slice(0, 20)
+    : Array.from(new Set([...(student.teacherUids || []), uid].filter(Boolean))).slice(0, 20);
+  return addDoc(collection(db, "students", student.id, "messages"), {
+    studentId: student.id,
+    parentUid: student.parentUid || "",
+    parentEmail: student.parentEmail || "",
+    teacherUids: teachers,
+    senderUid: uid,
+    senderName: (senderName || (cleanRole === "PARENT" ? "Parent" : "Ustad")).trim().slice(0, 80) || "User",
+    senderRole: cleanRole,
+    body: cleanBody,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+}
+
+export function deleteStudentMessage(studentId, messageId) {
+  return deleteDoc(doc(db, "students", studentId, "messages", messageId));
+}
+
 export function publishNotice(uid, n) {
   return addDoc(collection(db, "notices"), {
     title: n.title.trim().slice(0, 120),

@@ -15,6 +15,7 @@ import com.example.model.MadrasaInfo
 import com.example.model.Notice
 import com.example.model.StaffMember
 import com.example.model.Student
+import com.example.model.StudentMessage
 import com.example.model.UserProfile
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -219,6 +220,10 @@ class MadrasaRepository(
     fun observeFees(studentId: String, uid: String, email: String, staffMode: Boolean, isAdmin: Boolean): Flow<List<FeeRecord>> =
         observeStudentSubcollection(studentId, "fees", uid, email, staffMode, isAdmin, FeeRecord::class.java)
             .map { list -> list.sortedByDescending { it.dueDate } }
+
+    fun observeMessages(studentId: String, uid: String, email: String, staffMode: Boolean, isAdmin: Boolean): Flow<List<StudentMessage>> =
+        observeStudentSubcollection(studentId, "messages", uid, email, staffMode, isAdmin, StudentMessage::class.java)
+            .map { list -> list.sortedBy { it.createdAt?.seconds ?: Long.MAX_VALUE } }
 
     fun observeNotices(uid: String): Flow<List<Notice>> = flow {
         val path = "notices"
@@ -797,6 +802,52 @@ class MadrasaRepository(
 
     suspend fun deleteFeeRecord(studentId: String, feeId: String): Result<Unit> =
         deleteStudentSubcollectionDoc(studentId, "fees", feeId)
+
+    suspend fun sendStudentMessage(
+        student: Student,
+        senderName: String,
+        senderRole: String,
+        body: String
+    ): Result<Unit> {
+        var docPath = "students/${student.id}/messages"
+        return try {
+            val uid = requireUserId()
+            require(student.id.isNotBlank())
+            val cleanBody = body.trim().take(1000)
+            require(cleanBody.isNotBlank()) { "Message cannot be empty" }
+            require(senderRole in listOf("PARENT", "USTAD", "ADMIN")) { "Invalid sender role" }
+
+            val teacherList = if (senderRole == "PARENT") {
+                student.teacherUids.take(20)
+            } else {
+                (student.teacherUids + uid).distinct().filter { it.isNotBlank() }.take(20)
+            }
+            val ref = db.collection("students").document(student.id).collection("messages").document()
+            docPath = ref.path
+            val payload = mapOf(
+                "studentId" to student.id,
+                "parentUid" to student.parentUid,
+                "parentEmail" to student.parentEmail,
+                "teacherUids" to teacherList,
+                "senderUid" to uid,
+                "senderName" to senderName.trim().ifBlank { senderRole }.take(80),
+                "senderRole" to senderRole,
+                "body" to cleanBody,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            ref.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteStudentMessage(studentId: String, messageId: String): Result<Unit> =
+        deleteStudentSubcollectionDoc(studentId, "messages", messageId)
 
     suspend fun submitLinkRequest(
         parentEmail: String,

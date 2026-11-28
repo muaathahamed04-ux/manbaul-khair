@@ -234,6 +234,28 @@
         "createdAt", "updatedAt"
       ]
     },
+    "StudentMessage": {
+      "title": "StudentMessage",
+      "description": "Two-way private message thread between a student's parent and Madrasa Ustad/Admin.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "parentUid": { "type": "string" },
+        "parentEmail": { "type": "string" },
+        "teacherUids": { "type": "array" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["PARENT", "USTAD", "ADMIN"] },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentId", "parentUid", "parentEmail", "teacherUids",
+        "senderUid", "senderName", "senderRole", "body",
+        "createdAt", "updatedAt"
+      ]
+    },
     "Notice": {
       "title": "Notice",
       "description": "Madrasa announcement, holiday notice, parent meeting, or event.",
@@ -353,6 +375,10 @@
     "/students/{studentId}/fees/{feeId}": {
       "schema": { "$ref": "#/entities/FeeRecord" },
       "description": "Fee invoices and payment receipts."
+    },
+    "/students/{studentId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/StudentMessage" },
+      "description": "Private parent-teacher two-way chat thread per student."
     },
     "/notices/{noticeId}": {
       "schema": { "$ref": "#/entities/Notice" },

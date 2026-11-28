@@ -96,6 +96,21 @@ data class AppStrings(
     val subTabExams: String get() = if (ta) "பரீட்சை" else "Exams"
     val subTabHomework: String get() = if (ta) "வீட்டுப்பாடம்" else "Homework"
     val subTabDiscipline: String get() = if (ta) "ஒழுக்கம்" else "Conduct"
+    val subTabChat: String get() = if (ta) "செய்திகள்" else "Messages"
+    val messageUstadBtn: String get() = if (ta) "உஸ்தாத் / நிர்வாகத்துடன் பேசு" else "Message Ustad / Office"
+    val messageParentBtn: String get() = if (ta) "பெற்றோருக்கு செய்தி அனுப்பு" else "Message Parent"
+    val writeMessageHint: String get() = if (ta) "செய்தி எழுதவும்..." else "Write a message..."
+    val sendBtnLabel: String get() = if (ta) "அனுப்பு" else "Send"
+    fun continuousLeaveTitle(days: Int): String = if (ta) {
+        "தொடர்ந்து $days நாட்கள் விடுமுறை!"
+    } else {
+        "$days Consecutive Days Absent / Leave!"
+    }
+    val continuousLeaveBody: String get() = if (ta) {
+        "தொடர் விடுமுறை காரணமாக உடனே செய்தி மூலம் காரணம் தெரிவிக்கவும் அல்லது தொடர்பு கொள்ளவும்."
+    } else {
+        "Student has been away consecutively. Please check in via message or call."
+    }
 
     fun sectionLabel(section: MadrasaSection): String = when (section) {
         MadrasaSection.HIFZ -> if (ta) "ஹிப்ழ் (Hifz)" else "Hifz"

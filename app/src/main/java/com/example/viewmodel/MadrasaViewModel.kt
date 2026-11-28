@@ -18,6 +18,7 @@ import com.example.model.MadrasaInfo
 import com.example.model.Notice
 import com.example.model.StaffMember
 import com.example.model.Student
+import com.example.model.StudentMessage
 import com.example.model.UiState
 import com.example.model.UserProfile
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -176,6 +177,13 @@ class MadrasaViewModel(
             else repository.observeFees(studentId, currentUserId, currentUserEmail, staffMode, admin)
         }
         .toUiState(TAG, "Failed to load fees")
+
+    val messagesState: StateFlow<UiState<List<StudentMessage>>> = activeStudentKey
+        .flatMapLatest { (studentId, staffMode, admin) ->
+            if (studentId.isNullOrBlank()) flowOf(emptyList())
+            else repository.observeMessages(studentId, currentUserId, currentUserEmail, staffMode, admin)
+        }
+        .toUiState(TAG, "Failed to load messages")
 
     val noticesState: StateFlow<UiState<List<Notice>>> = repository.observeNotices(currentUserId)
         .toUiState(TAG, "Failed to load notices")
@@ -386,6 +394,26 @@ class MadrasaViewModel(
     fun deleteFeeRecord(studentId: String, feeId: String) =
         runMutation("Fee record deleted") {
             repository.deleteFeeRecord(studentId, feeId)
+        }
+
+    fun sendStudentMessage(student: Student, body: String) =
+        runMutation("Message sent") {
+            val role = if (isStaffPortalActive.value && isStaffUser.value) {
+                if (isAdminUser.value) "ADMIN" else "USTAD"
+            } else {
+                "PARENT"
+            }
+            repository.sendStudentMessage(
+                student = student,
+                senderName = currentUserName.ifBlank { currentUserEmail.substringBefore("@") },
+                senderRole = role,
+                body = body
+            )
+        }
+
+    fun deleteStudentMessage(studentId: String, messageId: String) =
+        runMutation("Message deleted") {
+            repository.deleteStudentMessage(studentId, messageId)
         }
 
     fun addAdminByEmail(email: String, name: String) =

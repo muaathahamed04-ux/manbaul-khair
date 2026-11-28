@@ -70,6 +70,15 @@ service cloud.firestore {
              ('teacherUids' in data && data.teacherUids is list && request.auth.uid in data.teacherUids);
     }
 
+    function isStudentParent(stuData) {
+      return ('parentUid' in stuData && stuData.parentUid is string && stuData.parentUid != '' && stuData.parentUid == request.auth.uid) ||
+             (request.auth.token.email_verified == true &&
+              'parentEmail' in stuData &&
+              stuData.parentEmail is string &&
+              stuData.parentEmail != '' &&
+              stuData.parentEmail == request.auth.token.email);
+    }
+
     function hasValidDenormAuthFields(data, expectedStudentId) {
       return data.studentId is string && data.studentId == expectedStudentId &&
              data.parentUid is string && data.parentUid.size() <= 128 &&
@@ -210,6 +219,16 @@ service cloud.firestore {
              (!('paidDate' in data) || (data.paidDate is string && data.paidDate.size() <= 16)) &&
              (!('receiptNo' in data) || (data.receiptNo is string && data.receiptNo.size() <= 40)) &&
              (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 40)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudentMessage(data, studentId) {
+      return hasValidDenormAuthFields(data, studentId) &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.senderRole in ['PARENT', 'USTAD', 'ADMIN'] &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -561,6 +580,39 @@ service cloud.firestore {
                            'dueDate', 'paidDate', 'receiptNo', 'paymentMethod', 'updatedAt'
                          ]);
         allow delete: if isStaff() && isValidId(studentId) && isValidId(feeId);
+      }
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(studentId) && isValidId(messageId) && (isStaff() || isParentOrTeacherLocal(existing()));
+        allow list: if isAdmin();
+        allow list: if isSignedIn() && existing().parentUid == request.auth.uid;
+        allow list: if isSignedIn() && request.auth.token.email_verified == true && existing().parentEmail == request.auth.token.email;
+        allow list: if isSignedIn() && request.auth.uid in existing().teacherUids;
+        allow create: if isSignedIn() &&
+                         isValidId(studentId) && isValidId(messageId) &&
+                         isValidStudentMessage(incoming(), studentId) &&
+                         exists(/databases/$(database)/documents/students/$(studentId)) &&
+                         incoming().senderUid == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'studentId', 'parentUid', 'parentEmail', 'teacherUids',
+                           'senderUid', 'senderName', 'senderRole', 'body',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'studentId', 'parentUid', 'parentEmail', 'teacherUids',
+                           'senderUid', 'senderName', 'senderRole', 'body',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         (
+                           (isStaff() && incoming().senderRole in ['USTAD', 'ADMIN']) ||
+                           (incoming().senderRole == 'PARENT' &&
+                            isStudentParent(get(/databases/$(database)/documents/students/$(studentId)).data) &&
+                            incoming().parentUid == get(/databases/$(database)/documents/students/$(studentId)).data.parentUid &&
+                            incoming().parentEmail == get(/databases/$(database)/documents/students/$(studentId)).data.parentEmail)
+                         );
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(studentId) && isValidId(messageId) &&
+                         (isAdmin() || (isStaff() && existing().senderUid == request.auth.uid));
       }
     }
 

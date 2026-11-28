@@ -630,3 +630,129 @@ test("Co-admins, email teachers, live branding/transparency fields, and record d
   await assertSucceeds(adminDb.collection("admins").doc(coAdminEmail).delete());
 });
 
+test("Private student messages allow two-way Parent & Ustad/Admin chat while isolating other families", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const teacherDb = testEnv.authenticatedContext(TEACHER_UID, {
+    email: TEACHER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const parentADb = testEnv.authenticatedContext(PARENT_A_UID, {
+    email: PARENT_A_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const parentBDb = testEnv.authenticatedContext(PARENT_B_UID, {
+    email: PARENT_B_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const created = pastDate(15000);
+  await assertSucceeds(
+    adminDb.collection("staff").doc(TEACHER_UID).set({
+      staffUid: TEACHER_UID,
+      name: "Ustad Bilal",
+      email: TEACHER_EMAIL,
+      designation: "Hifz Ustad",
+      active: true,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    adminDb.collection("students").doc("stu_msg").set({
+      admissionNo: "MKIC-777",
+      fullName: "Hassan Ali",
+      classLevel: "Hifz A",
+      section: "HIFZ",
+      gender: "BOY",
+      parentName: "Ibrahim",
+      parentEmail: PARENT_A_EMAIL,
+      parentUid: "",
+      parentPhone: "+94771234567",
+      teacherUids: [TEACHER_UID],
+      active: true,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Ustad initiates private message about continuous leave
+  await assertSucceeds(
+    teacherDb.collection("students").doc("stu_msg").collection("messages").doc("msg_1").set({
+      studentId: "stu_msg",
+      parentUid: "",
+      parentEmail: PARENT_A_EMAIL,
+      teacherUids: [TEACHER_UID],
+      senderUid: TEACHER_UID,
+      senderName: "Ustad Bilal",
+      senderRole: "USTAD",
+      body: "Assalamu Alaikum, child has been absent for 3 consecutive days.",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Parent A reads & replies anytime
+  await assertSucceeds(
+    parentADb.collection("students").doc("stu_msg").collection("messages")
+      .where("parentEmail", "==", PARENT_A_EMAIL).get()
+  );
+  await assertSucceeds(
+    parentADb.collection("students").doc("stu_msg").collection("messages").doc("msg_2").set({
+      studentId: "stu_msg",
+      parentUid: "",
+      parentEmail: PARENT_A_EMAIL,
+      teacherUids: [TEACHER_UID],
+      senderUid: PARENT_A_UID,
+      senderName: "Ibrahim",
+      senderRole: "PARENT",
+      body: "Wa alaikum salam, he has mild fever and will return tomorrow.",
+      createdAt: pastDate(5000),
+      updatedAt: pastDate(5000),
+    })
+  );
+
+  // Parent A cannot spoof senderRole as ADMIN or USTAD
+  await assertFails(
+    parentADb.collection("students").doc("stu_msg").collection("messages").doc("msg_spoof").set({
+      studentId: "stu_msg",
+      parentUid: "",
+      parentEmail: PARENT_A_EMAIL,
+      teacherUids: [TEACHER_UID],
+      senderUid: PARENT_A_UID,
+      senderName: "Ibrahim",
+      senderRole: "ADMIN",
+      body: "Fake admin message",
+      createdAt: pastDate(3000),
+      updatedAt: pastDate(3000),
+    })
+  );
+
+  // Parent B (different family) cannot read or post to Parent A's student
+  await assertFails(
+    parentBDb.collection("students").doc("stu_msg").collection("messages")
+      .where("parentEmail", "==", PARENT_A_EMAIL).get()
+  );
+  await assertFails(
+    parentBDb.collection("students").doc("stu_msg").collection("messages").doc("msg_intrude").set({
+      studentId: "stu_msg",
+      parentUid: PARENT_B_UID,
+      parentEmail: PARENT_B_EMAIL,
+      teacherUids: [TEACHER_UID],
+      senderUid: PARENT_B_UID,
+      senderName: "Karim",
+      senderRole: "PARENT",
+      body: "Unauthorized message",
+      createdAt: pastDate(2000),
+      updatedAt: pastDate(2000),
+    })
+  );
+
+  // Admin can delete a message; parent cannot
+  await assertFails(parentADb.collection("students").doc("stu_msg").collection("messages").doc("msg_1").delete());
+  await assertSucceeds(adminDb.collection("students").doc("stu_msg").collection("messages").doc("msg_1").delete());
+});
+

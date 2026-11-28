@@ -21,6 +21,8 @@ import {
   toggleHomework,
   markFeePaid,
   deleteStudentRecord,
+  sendStudentMessage,
+  deleteStudentMessage,
   deleteNotice,
   resolveLinkRequest
 } from "./db.js";
@@ -62,6 +64,8 @@ const state = {
   homework: [],
   discipline: [],
   fees: [],
+  messages: [],
+  chatDraft: "",
   notices: [],
   madrasaInfo: null,
   linkRequests: [],
@@ -136,6 +140,7 @@ function bindStudentSubCollections() {
     state.homework = [];
     state.discipline = [];
     state.fees = [];
+    state.messages = [];
     return;
   }
   const staffMode = isStaff() && state.staffMode;
@@ -145,7 +150,8 @@ function bindStudentSubCollections() {
     exams: (list) => { state.exams = list.sort((a, b) => (b.examDate || "").localeCompare(a.examDate || "")); render(); },
     homework: (list) => { state.homework = list.sort((a, b) => (b.dueDate || "").localeCompare(a.dueDate || "")); render(); },
     discipline: (list) => { state.discipline = list.sort((a, b) => (b.recordedDate || "").localeCompare(a.recordedDate || "")); render(); },
-    fees: (list) => { state.fees = list.sort((a, b) => (b.dueDate || "").localeCompare(a.dueDate || "")); render(); }
+    fees: (list) => { state.fees = list.sort((a, b) => (b.dueDate || "").localeCompare(a.dueDate || "")); render(); },
+    messages: (list) => { state.messages = list.sort((a, b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0)); render(); }
   };
   Object.entries(map).forEach(([subName, cb]) => {
     unsubs.subCollections.push(subscribeStudentSub(stu.id, subName, state.user, staffMode, state.isAdmin, cb));
@@ -202,6 +208,85 @@ function pillClass(status) {
 
 function statusLabel(s, code) {
   return s.statusMap?.[code] || code || "";
+}
+
+function consecutiveLeaveDays(records) {
+  const sorted = [...(records || [])].sort((a, b) => (b.dateKey || "").localeCompare(a.dateKey || ""));
+  let streak = 0;
+  for (const r of sorted) {
+    if (r.status === "ABSENT" || r.status === "LEAVE") streak++;
+    else break;
+  }
+  return streak;
+}
+
+function renderStudentChatSection(s, stu, staffMode) {
+  if (!stu) return "";
+  const m = state.madrasaInfo;
+  const contactPhone = staffMode ? (stu.parentPhone || "") : (m?.phone || "");
+  const digits = contactPhone.replace(/\D/g, "");
+  const leaveDays = consecutiveLeaveDays(state.attendance);
+  const daysPrefix = leaveDays >= 2 ? `${leaveDays} ` : "";
+  const quickReplies = staffMode
+    ? [
+        state.lang === "ta"
+          ? `அஸ்ஸலாமு அலைக்கும், உங்கள் பிள்ளை தொடர்ந்து ${daysPrefix}நாட்கள் மதரஸாவிற்கு வரவில்லை. நலமா? காரணம் தெரிவிக்கவும்.`
+          : `Assalamu Alaikum, ${stu.fullName} has been away for ${daysPrefix}days. Is everything well? Please update us.`,
+        state.lang === "ta"
+          ? "உங்கள் பிள்ளையின் ஹிப்ழ் / பாட முன்னேற்றம் குறித்து பெற்றோர் இங்கு அல்லது நேரில் தொடர்பு கொள்ளவும்."
+          : `Please check in regarding ${stu.fullName}'s class progress.`
+      ]
+    : [
+        state.lang === "ta"
+          ? "அஸ்ஸலாமு அலைக்கும் உஸ்தாத், உடல்நிலை / குடும்பக் காரணத்தால் இன்று வர இயலவில்லை."
+          : "Assalamu Alaikum Ustad, my child is unable to attend today due to health/family reasons.",
+        state.lang === "ta"
+          ? "இன்ஷா அல்லாஹ் நாளை வழக்கம்போல் மதரஸா வருவார்."
+          : "InshaAllah will attend madrasa tomorrow as usual."
+      ];
+
+  return `
+    ${leaveDays >= 2 ? `
+      <div class="alert-banner">
+        <strong>${escapeHtml(s.continuousLeaveTitle(leaveDays))}</strong>
+        <div>${escapeHtml(s.continuousLeaveBody)}</div>
+      </div>
+    ` : ""}
+    ${contactPhone ? `
+      <div class="grid-2">
+        <a class="btn btn-outline btn-sm" href="tel:${escapeHtml(contactPhone)}">📞 ${escapeHtml(staffMode ? "Call Parent" : s.callOffice)}</a>
+        ${digits ? `<a class="btn btn-outline btn-sm" href="https://wa.me/${escapeHtml(digits)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}
+      </div>
+    ` : ""}
+    <div class="glass-card card-pad" style="display:flex; flex-direction:column; gap:10px;">
+      <div class="chat-list" id="chatList">
+        ${state.messages.length
+          ? state.messages.map((msg) => {
+              const mine = msg.senderUid === state.user?.uid;
+              const canDel = state.isAdmin || (staffMode && mine);
+              return `
+                <div class="chat-row ${mine ? "mine" : ""}">
+                  <div class="chat-bubble">
+                    <div class="row-between" style="gap:8px; margin-bottom:3px;">
+                      <span class="small-label" style="color:var(--emerald);">${escapeHtml(msg.senderName)} (${escapeHtml(msg.senderRole)})</span>
+                      ${canDel ? `<button class="btn btn-outline btn-sm" style="min-height:24px; padding:2px 7px; font-size:0.7rem;" data-del-msg="${escapeHtml(msg.id)}">✕</button>` : ""}
+                    </div>
+                    <div style="font-size:0.9rem; white-space:pre-wrap;">${escapeHtml(msg.body)}</div>
+                  </div>
+                </div>
+              `;
+            }).join("")
+          : `<p class="muted" style="text-align:center; margin:16px 0;">${escapeHtml(state.lang === "ta" ? "உஸ்தாத் மற்றும் பெற்றோர் இருவரும் எப்போது வேண்டுமானாலும் இங்கு தனிப்பட்ட முறையில் பேசலாம்." : "Parent and Ustad/Admin can message each other privately anytime here.")}</p>`}
+      </div>
+      <div class="chip-wrap">
+        ${quickReplies.map((tpl, idx) => `<button type="button" class="chip-btn" data-quick-msg="${idx}">${escapeHtml(tpl.slice(0, 38))}${tpl.length > 38 ? "..." : ""}</button>`).join("")}
+      </div>
+      <form class="chat-composer" id="chatForm">
+        <input class="input" id="chatInput" placeholder="${escapeHtml(s.writeMessageHint)}" value="${escapeHtml(state.chatDraft)}" maxlength="1000" />
+        <button type="submit" class="btn btn-primary btn-sm" style="flex-shrink:0;">${escapeHtml(s.sendBtnLabel)}</button>
+      </form>
+    </div>
+  `;
 }
 
 function renderChildStrip() {
@@ -354,6 +439,7 @@ function renderParentBody(s) {
       `;
     }
     const todayRec = state.attendance.find((a) => a.dateKey === todayKey());
+    const leaveDays = consecutiveLeaveDays(state.attendance);
     const presentCount = state.attendance.filter((a) => a.status === "PRESENT").length;
     const rate = state.attendance.length ? Math.round((presentCount * 100) / state.attendance.length) : 100;
     const pendingFees = state.fees.filter((f) => f.status !== "PAID").reduce((acc, f) => acc + (Number(f.amount) || 0), 0);
@@ -370,7 +456,15 @@ function renderParentBody(s) {
         ` : ""}
       </div>
       ${renderChildStrip()}
-      ${todayRec?.status === "ABSENT" ? `<div class="alert-banner"><strong>${escapeHtml(s.absenceAlertTitle)}</strong><div>${escapeHtml(s.absenceAlertBody)}</div></div>` : ""}
+      ${leaveDays >= 2 ? `
+        <div class="alert-banner row-between">
+          <div>
+            <strong>${escapeHtml(s.continuousLeaveTitle(leaveDays))}</strong>
+            <div style="font-size:0.82rem;">${escapeHtml(s.continuousLeaveBody)}</div>
+          </div>
+          <button class="btn btn-danger btn-sm" data-open-chat="${escapeHtml(stu.id)}" style="flex-shrink:0;">💬 ${escapeHtml(s.sendBtnLabel)}</button>
+        </div>
+      ` : (todayRec?.status === "ABSENT" ? `<div class="alert-banner"><strong>${escapeHtml(s.absenceAlertTitle)}</strong><div>${escapeHtml(s.absenceAlertBody)}</div></div>` : "")}
       <div class="glass-card card-pad">
         <div class="row">
           <img class="avatar-lg" src="${stu.gender === "GIRL" ? "./assets/img_avatar_girl.jpg" : "./assets/img_avatar_boy.jpg"}" alt="Student" />
@@ -385,6 +479,7 @@ function renderParentBody(s) {
           <span class="small-label">${escapeHtml(s.todayStatus)} (${todayKey()})</span>
           <span class="pill ${todayRec ? pillClass(todayRec.status) : "pill-neutral"}">${todayRec ? escapeHtml(statusLabel(s, todayRec.status)) : escapeHtml(s.notMarkedYet)}</span>
         </div>
+        <button class="btn btn-outline btn-full btn-sm" style="margin-top:10px;" data-open-chat="${escapeHtml(stu.id)}">💬 ${escapeHtml(s.messageUstadBtn)}</button>
       </div>
       <div class="grid-3">
         <div class="glass-card card-pad" style="text-align:center;"><div class="small-label">${escapeHtml(s.attendanceRate)}</div><div class="metric-val">${rate}%</div></div>
@@ -417,14 +512,17 @@ function renderParentBody(s) {
       ["progress", s.subTabProgress],
       ["exams", s.subTabExams],
       ["homework", s.subTabHomework],
-      ["discipline", s.subTabDiscipline]
+      ["discipline", s.subTabDiscipline],
+      ["chat", `💬 ${s.subTabChat}`]
     ];
     return `
       ${renderChildStrip()}
       <div class="subtabs">
         ${tabs.map(([id, lbl]) => `<button class="subtab ${state.acadSubTab === id ? "active" : ""}" data-acad-sub="${id}">${escapeHtml(lbl)}</button>`).join("")}
       </div>
-      ${renderRecordsList(state[state.acadSubTab] || [], state.acadSubTab, s, false, false, false, stu)}
+      ${state.acadSubTab === "chat"
+        ? renderStudentChatSection(s, stu, false)
+        : renderRecordsList(state[state.acadSubTab] || [], state.acadSubTab, s, false, false, false, stu)}
     `;
   }
 
@@ -504,6 +602,7 @@ function renderStaffBody(s) {
                 </div>
               </div>
               <div class="row">
+                <button class="btn btn-outline btn-sm" data-open-chat="${escapeHtml(st.id)}" title="${escapeHtml(s.messageParentBtn)}">💬</button>
                 <button class="btn btn-outline btn-sm" data-edit-stu="${escapeHtml(st.id)}">Edit</button>
                 ${state.isAdmin ? `<button class="btn btn-danger btn-sm" data-del-stu="${escapeHtml(st.id)}">Del</button>` : ""}
               </div>
@@ -518,7 +617,10 @@ function renderStaffBody(s) {
     return `
       <div class="glass-card card-pad row-between"><strong>Daily Roll Call</strong><span class="pill pill-gold">${today}</span></div>
       ${state.students.map((st) => `<div class="glass-card card-pad">
-        <div style="font-weight:700; margin-bottom:8px;">${escapeHtml(st.fullName)} <span class="muted">(${escapeHtml(st.classLevel || st.section)})</span></div>
+        <div class="row-between" style="margin-bottom:8px;">
+          <div style="font-weight:700;">${escapeHtml(st.fullName)} <span class="muted">(${escapeHtml(st.classLevel || st.section)})</span></div>
+          <button class="btn btn-outline btn-sm" data-open-chat="${escapeHtml(st.id)}">💬 ${escapeHtml(s.sendBtnLabel)}</button>
+        </div>
         <div class="grid-3">
           <button class="btn btn-present btn-sm" data-att="${escapeHtml(st.id)}:PRESENT">Present</button>
           <button class="btn btn-absent btn-sm" data-att="${escapeHtml(st.id)}:ABSENT">Absent</button>
@@ -529,14 +631,25 @@ function renderStaffBody(s) {
   }
 
   if (state.staffTab === "records") {
-    const tabs = [["progress", s.subTabProgress], ["exams", s.subTabExams], ["homework", s.subTabHomework], ["discipline", s.subTabDiscipline], ["fees", s.subTabFees]];
+    const tabs = [["progress", s.subTabProgress], ["exams", s.subTabExams], ["homework", s.subTabHomework], ["discipline", s.subTabDiscipline], ["fees", s.subTabFees], ["chat", `💬 ${s.subTabChat} (${state.messages.length})`]];
+    const leaveDays = consecutiveLeaveDays(state.attendance);
     return `
       ${renderChildStrip()}
       <div class="subtabs">
         ${tabs.map(([id, lbl]) => `<button class="subtab ${state.recSubTab === id ? "active" : ""}" data-rec-sub="${id}">${escapeHtml(lbl)}</button>`).join("")}
       </div>
-      ${stu ? `<button class="btn btn-primary btn-full" id="addRecBtn">+ Add ${escapeHtml(tabs.find((x) => x[0] === state.recSubTab)?.[1] || "Record")} for ${escapeHtml(stu.fullName)}</button>` : ""}
-      ${stu ? renderRecordsList(state[state.recSubTab] || [], state.recSubTab, s, state.isAdmin, true, true, stu) : ""}
+      ${state.recSubTab === "chat"
+        ? renderStudentChatSection(s, stu, true)
+        : `
+          ${stu && leaveDays >= 2 ? `
+            <div class="alert-banner row-between">
+              <div><strong>${escapeHtml(s.continuousLeaveTitle(leaveDays))}</strong><div style="font-size:0.82rem;">${escapeHtml(s.continuousLeaveBody)}</div></div>
+              <button class="btn btn-danger btn-sm" data-open-chat="${escapeHtml(stu.id)}" style="flex-shrink:0;">💬 ${escapeHtml(s.messageParentBtn)}</button>
+            </div>
+          ` : ""}
+          ${stu ? `<button class="btn btn-primary btn-full" id="addRecBtn">+ Add ${escapeHtml(tabs.find((x) => x[0] === state.recSubTab)?.[1] || "Record")} for ${escapeHtml(stu.fullName)}</button>` : ""}
+          ${stu ? renderRecordsList(state[state.recSubTab] || [], state.recSubTab, s, state.isAdmin, true, true, stu) : ""}
+        `}
     `;
   }
 
@@ -591,6 +704,9 @@ function render() {
   const appEl = document.getElementById("app");
   if (state.authLoading) return;
 
+  const activeId = document.activeElement?.id;
+  const selStart = document.activeElement?.selectionStart;
+
   if (!state.user) {
     appEl.innerHTML = renderAuth(s);
     bindEvents();
@@ -629,6 +745,16 @@ function render() {
     </nav>
   `;
   bindEvents();
+
+  if (activeId === "chatInput" || activeId === "stuSearch") {
+    const restored = document.getElementById(activeId);
+    if (restored) {
+      restored.focus();
+      if (typeof selStart === "number") restored.setSelectionRange(selStart, selStart);
+    }
+  }
+  const chatListEl = document.getElementById("chatList");
+  if (chatListEl) chatListEl.scrollTop = chatListEl.scrollHeight;
 }
 
 function bindEvents() {
@@ -735,6 +861,80 @@ function bindEvents() {
       showToast(approve ? (match ? "Approved & linked to student" : "Student enrolled & parent linked") : "Request rejected");
     } catch (e) {
       showToast(e.message || "Action failed");
+    }
+  }));
+  appEl.querySelectorAll("[data-open-chat]").forEach((b) => b.addEventListener("click", () => {
+    const stuId = b.dataset.openChat;
+    if (stuId && state.selectedStudentId !== stuId) {
+      state.selectedStudentId = stuId;
+      bindStudentSubCollections();
+    }
+    if (isStaff() && state.staffMode) {
+      state.staffTab = "records";
+      state.recSubTab = "chat";
+    } else {
+      state.parentTab = "academics";
+      state.acadSubTab = "chat";
+    }
+    render();
+  }));
+  appEl.querySelector("#chatInput")?.addEventListener("input", (e) => {
+    state.chatDraft = e.target.value;
+  });
+  appEl.querySelectorAll("[data-quick-msg]").forEach((b) => b.addEventListener("click", () => {
+    const stu = selectedStudent();
+    if (!stu) return;
+    const staffMode = isStaff() && state.staffMode;
+    const leaveDays = consecutiveLeaveDays(state.attendance);
+    const daysPrefix = leaveDays >= 2 ? `${leaveDays} ` : "";
+    const templates = staffMode
+      ? [
+          state.lang === "ta"
+            ? `அஸ்ஸலாமு அலைக்கும், உங்கள் பிள்ளை தொடர்ந்து ${daysPrefix}நாட்கள் மதரஸாவிற்கு வரவில்லை. நலமா? காரணம் தெரிவிக்கவும்.`
+            : `Assalamu Alaikum, ${stu.fullName} has been away for ${daysPrefix}days. Is everything well? Please update us.`,
+          state.lang === "ta"
+            ? "உங்கள் பிள்ளையின் ஹிப்ழ் / பாட முன்னேற்றம் குறித்து பெற்றோர் இங்கு அல்லது நேரில் தொடர்பு கொள்ளவும்."
+            : `Please check in regarding ${stu.fullName}'s class progress.`
+        ]
+      : [
+          state.lang === "ta"
+            ? "அஸ்ஸலாமு அலைக்கும் உஸ்தாத், உடல்நிலை / குடும்பக் காரணத்தால் இன்று வர இயலவில்லை."
+            : "Assalamu Alaikum Ustad, my child is unable to attend today due to health/family reasons.",
+          state.lang === "ta"
+            ? "இன்ஷா அல்லாஹ் நாளை வழக்கம்போல் மதரஸா வருவார்."
+            : "InshaAllah will attend madrasa tomorrow as usual."
+        ];
+    const picked = templates[Number(b.dataset.quickMsg)];
+    if (picked) {
+      state.chatDraft = picked;
+      const inp = document.getElementById("chatInput");
+      if (inp) { inp.value = picked; inp.focus(); }
+    }
+  }));
+  appEl.querySelector("#chatForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const stu = selectedStudent();
+    const body = (state.chatDraft || document.getElementById("chatInput")?.value || "").trim();
+    if (!stu || !body || !state.user) return;
+    const staffMode = isStaff() && state.staffMode;
+    const role = staffMode ? (state.isAdmin ? "ADMIN" : "USTAD") : "PARENT";
+    const senderName = state.user.displayName || state.user.email || (role === "PARENT" ? "Parent" : "Ustad");
+    try {
+      state.chatDraft = "";
+      await sendStudentMessage(state.user.uid, stu, senderName, role, body);
+      render();
+    } catch (err) {
+      showToast(err.message || "Failed to send message");
+    }
+  });
+  appEl.querySelectorAll("[data-del-msg]").forEach((b) => b.addEventListener("click", async () => {
+    const stu = selectedStudent();
+    if (!stu) return;
+    try {
+      await deleteStudentMessage(stu.id, b.dataset.delMsg);
+      showToast("Message deleted");
+    } catch (err) {
+      showToast(err.message || "Delete failed");
     }
   }));
 }

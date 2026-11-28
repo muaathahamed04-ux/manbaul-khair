@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -37,6 +38,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +47,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.example.i18n.AppStrings
 import com.example.model.AcademicProgress
 import com.example.model.AdminAccessEntry
+import com.example.model.AttendanceRecord
 import com.example.model.AttendanceStatus
 import com.example.model.DisciplineRemark
 import com.example.model.EmailStaffEntry
@@ -70,9 +74,12 @@ import com.example.model.MadrasaInfo
 import com.example.model.Notice
 import com.example.model.StaffMember
 import com.example.model.Student
+import com.example.model.StudentMessage
 import com.example.model.UiState
+import com.example.model.consecutiveLeaveDays
 import com.example.ui.components.EmptyMadrasaState
 import com.example.ui.components.StatusPill
+import com.example.ui.components.StudentChatPanel
 import com.example.ui.components.StudentSelectorBar
 import com.example.ui.theme.AbsentCrimson
 import com.example.ui.theme.AbsentCrimsonContainer
@@ -94,6 +101,7 @@ fun TeacherAdminStudentsTab(
     onSaveStudent: (Student) -> Unit,
     onDeleteStudent: (String) -> Unit,
     onResolveLinkRequest: (LinkRequest, Boolean, Student?) -> Unit,
+    onMessageStudent: (Student) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showStudentDialog by remember { mutableStateOf(false) }
@@ -247,6 +255,9 @@ fun TeacherAdminStudentsTab(
                                     Text("Parent: ${stu.parentEmail.ifBlank { stu.parentName }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Row {
+                                    IconButton(onClick = { onMessageStudent(stu) }) {
+                                        Icon(Icons.Default.Chat, contentDescription = strings.messageParentBtn, tint = MaterialTheme.colorScheme.primary)
+                                    }
                                     IconButton(onClick = {
                                         editingStudent = stu
                                         showStudentDialog = true
@@ -271,6 +282,7 @@ fun TeacherAdminRollCallTab(
     strings: AppStrings,
     studentsState: UiState<List<Student>>,
     onMarkAttendance: (Student, String, String, String) -> Unit,
+    onMessageStudent: (Student) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
@@ -331,18 +343,23 @@ fun TeacherAdminRollCallTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(stu.fullName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Text("${stu.admissionNo} • ${stu.section}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            if (currentMarked != null) {
-                                val st = AttendanceStatus.safeValueOf(currentMarked)
-                                val (bg, fg) = when (st) {
-                                    AttendanceStatus.PRESENT -> PresentGreenContainer to PresentGreen
-                                    AttendanceStatus.ABSENT -> AbsentCrimsonContainer to AbsentCrimson
-                                    AttendanceStatus.LEAVE -> LeaveAmberContainer to LeaveAmber
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (currentMarked != null) {
+                                    val st = AttendanceStatus.safeValueOf(currentMarked)
+                                    val (bg, fg) = when (st) {
+                                        AttendanceStatus.PRESENT -> PresentGreenContainer to PresentGreen
+                                        AttendanceStatus.ABSENT -> AbsentCrimsonContainer to AbsentCrimson
+                                        AttendanceStatus.LEAVE -> LeaveAmberContainer to LeaveAmber
+                                    }
+                                    StatusPill(label = strings.attendanceShortLabel(st), containerColor = bg, contentColor = fg)
                                 }
-                                StatusPill(label = strings.attendanceShortLabel(st), containerColor = bg, contentColor = fg)
+                                IconButton(onClick = { onMessageStudent(stu) }) {
+                                    Icon(Icons.Default.Chat, contentDescription = strings.messageParentBtn, tint = MaterialTheme.colorScheme.primary)
+                                }
                             }
                         }
                         Row(
@@ -391,12 +408,18 @@ fun TeacherAdminRecordsTab(
     strings: AppStrings,
     students: List<Student>,
     selectedStudent: Student?,
+    attendanceState: UiState<List<AttendanceRecord>>,
     progressState: UiState<List<AcademicProgress>>,
     examsState: UiState<List<ExamResult>>,
     homeworkState: UiState<List<HomeworkItem>>,
     disciplineState: UiState<List<DisciplineRemark>>,
     feesState: UiState<List<FeeRecord>>,
+    messagesState: UiState<List<StudentMessage>>,
     teacherName: String,
+    currentUserId: String,
+    isAdminUser: Boolean,
+    openMessagesInitially: Boolean,
+    onConsumedOpenMessages: () -> Unit,
     defaultFeeAmount: Long,
     defaultFeeCurrency: String,
     onSelectStudent: (String) -> Unit,
@@ -412,10 +435,20 @@ fun TeacherAdminRecordsTab(
     onAddFee: (Student, FeeRecord) -> Unit,
     onMarkFeePaid: (String, String, String, String) -> Unit,
     onDeleteFee: (String, String) -> Unit,
+    onSendMessage: (Student, String) -> Unit,
+    onDeleteMessage: (String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var activeDialog by remember { mutableStateOf<String?>(null) }
+    var showChatMode by remember { mutableStateOf(openMessagesInitially) }
     val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+
+    LaunchedEffect(openMessagesInitially) {
+        if (openMessagesInitially) {
+            showChatMode = true
+            onConsumedOpenMessages()
+        }
+    }
 
     if (selectedStudent != null) {
         when (activeDialog) {
@@ -437,7 +470,7 @@ fun TeacherAdminRecordsTab(
         if (selectedStudent == null) {
             EmptyMadrasaState(
                 title = "Select or Enroll a Student",
-                subtitle = "Enroll a student first to log Hifz/Kitab progress, exam marks, homework, conduct, or fees."
+                subtitle = "Enroll a student first to log Hifz/Kitab progress, exam marks, homework, conduct, or chat with parents."
             )
             return
         }
@@ -447,11 +480,85 @@ fun TeacherAdminRecordsTab(
         val homeworkList = (homeworkState as? UiState.Success)?.data.orEmpty()
         val disciplineList = (disciplineState as? UiState.Success)?.data.orEmpty()
         val feesList = (feesState as? UiState.Success)?.data.orEmpty()
+        val messagesList = (messagesState as? UiState.Success)?.data.orEmpty()
+        val leaveDays = consecutiveLeaveDays((attendanceState as? UiState.Success)?.data.orEmpty())
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = !showChatMode,
+                onClick = { showChatMode = false },
+                label = { Text("Records") },
+                modifier = Modifier.testTag("staff_records_mode_entries")
+            )
+            FilterChip(
+                selected = showChatMode,
+                onClick = { showChatMode = true },
+                label = { Text("${strings.subTabChat} (${messagesList.size})") },
+                leadingIcon = { Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                modifier = Modifier.testTag("staff_records_mode_chat")
+            )
+        }
+
+        if (showChatMode) {
+            StudentChatPanel(
+                strings = strings,
+                student = selectedStudent,
+                messagesState = messagesState,
+                currentUserId = currentUserId,
+                isStaffMode = true,
+                isAdminUser = isAdminUser,
+                consecutiveLeaveDays = leaveDays,
+                contactPhone = selectedStudent.parentPhone,
+                onSendMessage = { body -> onSendMessage(selectedStudent, body) },
+                onDeleteMessage = { msgId -> onDeleteMessage(selectedStudent.id, msgId) },
+                modifier = Modifier.weight(1f)
+            )
+        } else {
         LazyColumn(
+            modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (leaveDays >= 2) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = AbsentCrimsonContainer),
+                        border = BorderStroke(1.dp, AbsentCrimson.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.continuousLeaveTitle(leaveDays),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AbsentCrimson
+                                )
+                                Text(
+                                    text = strings.continuousLeaveBody,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AbsentCrimson
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = { showChatMode = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = AbsentCrimson)
+                            ) {
+                                Text(strings.messageParentBtn)
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 Text("Add Academic / Conduct / Fee Entry for ${selectedStudent.fullName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             }
@@ -656,6 +763,7 @@ fun TeacherAdminRecordsTab(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -176,6 +176,7 @@ private fun AuthenticatedMadrasaApp(
     val homeworkState by viewModel.homeworkState.collectAsStateWithLifecycle()
     val disciplineState by viewModel.disciplineState.collectAsStateWithLifecycle()
     val feesState by viewModel.feesState.collectAsStateWithLifecycle()
+    val messagesState by viewModel.messagesState.collectAsStateWithLifecycle()
     val noticesState by viewModel.noticesState.collectAsStateWithLifecycle()
     val madrasaInfo by viewModel.madrasaInfoState.collectAsStateWithLifecycle()
     val linkRequestsState by viewModel.linkRequestsState.collectAsStateWithLifecycle()
@@ -186,6 +187,8 @@ private fun AuthenticatedMadrasaApp(
     val snackbarHostState = remember { SnackbarHostState() }
     var parentTab by rememberSaveable { mutableIntStateOf(0) }
     var staffTab by rememberSaveable { mutableIntStateOf(0) }
+    var openParentChat by rememberSaveable { mutableStateOf(false) }
+    var openStaffChat by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { message ->
@@ -220,6 +223,20 @@ private fun AuthenticatedMadrasaApp(
                 uniqueKey = "notice_${urgent.id}",
                 title = urgent.title,
                 message = urgent.body
+            )
+        }
+    }
+
+    LaunchedEffect(messagesState, selectedStudent) {
+        val student = selectedStudent ?: return@LaunchedEffect
+        val list = (messagesState as? UiState.Success)?.data.orEmpty()
+        val latest = list.lastOrNull() ?: return@LaunchedEffect
+        if (latest.senderUid.isNotBlank() && latest.senderUid != currentUserId && latest.id.isNotBlank()) {
+            MadrasaNotificationHelper.notifyOnce(
+                context = context,
+                uniqueKey = "msg_${student.id}_${latest.id}",
+                title = "${latest.senderName} (${student.fullName})",
+                message = latest.body
             )
         }
     }
@@ -367,23 +384,39 @@ private fun AuthenticatedMadrasaApp(
                                 customClassesCsv = madrasaInfo.customClassesCsv,
                                 onSaveStudent = viewModel::saveStudent,
                                 onDeleteStudent = viewModel::deleteStudent,
-                                onResolveLinkRequest = viewModel::resolveLinkRequest
+                                onResolveLinkRequest = viewModel::resolveLinkRequest,
+                                onMessageStudent = { stu ->
+                                    viewModel.selectStudent(stu.id)
+                                    openStaffChat = true
+                                    staffTab = 2
+                                }
                             )
                             1 -> TeacherAdminRollCallTab(
                                 strings = strings,
                                 studentsState = activeStudentsState,
-                                onMarkAttendance = viewModel::markAttendance
+                                onMarkAttendance = viewModel::markAttendance,
+                                onMessageStudent = { stu ->
+                                    viewModel.selectStudent(stu.id)
+                                    openStaffChat = true
+                                    staffTab = 2
+                                }
                             )
                             2 -> TeacherAdminRecordsTab(
                                 strings = strings,
                                 students = activeStudents,
                                 selectedStudent = selectedStudent,
+                                attendanceState = attendanceState,
                                 progressState = progressState,
                                 examsState = examsState,
                                 homeworkState = homeworkState,
                                 disciplineState = disciplineState,
                                 feesState = feesState,
+                                messagesState = messagesState,
                                 teacherName = currentUserName,
+                                currentUserId = currentUserId,
+                                isAdminUser = isAdminUser,
+                                openMessagesInitially = openStaffChat,
+                                onConsumedOpenMessages = { openStaffChat = false },
                                 defaultFeeAmount = madrasaInfo.defaultMonthlyFee,
                                 defaultFeeCurrency = madrasaInfo.defaultFeeCurrency,
                                 onSelectStudent = viewModel::selectStudent,
@@ -398,7 +431,9 @@ private fun AuthenticatedMadrasaApp(
                                 onDeleteDiscipline = viewModel::deleteDisciplineRemark,
                                 onAddFee = viewModel::addFeeRecord,
                                 onMarkFeePaid = viewModel::markFeePaid,
-                                onDeleteFee = viewModel::deleteFeeRecord
+                                onDeleteFee = viewModel::deleteFeeRecord,
+                                onSendMessage = viewModel::sendStudentMessage,
+                                onDeleteMessage = viewModel::deleteStudentMessage
                             )
                             else -> TeacherAdminNoticesTab(
                                 strings = strings,
@@ -434,7 +469,11 @@ private fun AuthenticatedMadrasaApp(
                                 linkRequestsState = linkRequestsState,
                                 onSelectStudent = viewModel::selectStudent,
                                 onSubmitLinkRequest = viewModel::submitLinkRequest,
-                                onNavigateToTab = { parentTab = it }
+                                onNavigateToTab = { parentTab = it },
+                                onOpenStudentChat = {
+                                    openParentChat = true
+                                    parentTab = 2
+                                }
                             )
                             1 -> AttendanceScreen(
                                 strings = strings,
@@ -451,7 +490,14 @@ private fun AuthenticatedMadrasaApp(
                                 examsState = examsState,
                                 homeworkState = homeworkState,
                                 disciplineState = disciplineState,
-                                onSelectStudent = viewModel::selectStudent
+                                attendanceState = attendanceState,
+                                messagesState = messagesState,
+                                currentUserId = currentUserId,
+                                officePhone = madrasaInfo.phone,
+                                openMessagesInitially = openParentChat,
+                                onConsumedOpenMessages = { openParentChat = false },
+                                onSelectStudent = viewModel::selectStudent,
+                                onSendMessage = viewModel::sendStudentMessage
                             )
                             3 -> FeesAndNoticesScreen(
                                 strings = strings,

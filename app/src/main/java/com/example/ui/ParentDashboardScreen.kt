@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -32,6 +33,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,6 +73,7 @@ import com.example.model.QualityRating
 import com.example.model.Student
 import com.example.model.StudentGender
 import com.example.model.UiState
+import com.example.model.consecutiveLeaveDays
 import com.example.ui.components.EmptyMadrasaState
 import com.example.ui.components.LinkChildDialog
 import com.example.ui.components.MadrasaBannerImage
@@ -102,6 +105,7 @@ fun ParentDashboardScreen(
     onSelectStudent: (String) -> Unit,
     onSubmitLinkRequest: (phone: String, admissionNo: String, studentName: String, note: String) -> Unit,
     onNavigateToTab: (Int) -> Unit,
+    onOpenStudentChat: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showLinkDialog by remember { mutableStateOf(false) }
@@ -228,7 +232,31 @@ fun ParentDashboardScreen(
                     }
                 }
 
-                if (todayRecord?.status == AttendanceStatus.ABSENT.name) {
+                val consecutiveDays = consecutiveLeaveDays(attendanceList)
+                if (consecutiveDays >= 2) {
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .clickable { onOpenStudentChat() },
+                            colors = CardDefaults.cardColors(containerColor = AbsentCrimsonContainer),
+                            border = BorderStroke(1.dp, AbsentCrimson.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Warning, contentDescription = null, tint = AbsentCrimson, modifier = Modifier.size(26.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(strings.continuousLeaveTitle(consecutiveDays), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = AbsentCrimson)
+                                    Text(strings.continuousLeaveBody, style = MaterialTheme.typography.bodySmall, color = Color(0xFF5D1213))
+                                }
+                            }
+                        }
+                    }
+                } else if (todayRecord?.status == AttendanceStatus.ABSENT.name) {
                     item {
                         Card(
                             modifier = Modifier
@@ -274,7 +302,8 @@ fun ParentDashboardScreen(
                         strings = strings,
                         student = selectedStudent,
                         todayRecord = todayRecord,
-                        onOpenAttendance = { onNavigateToTab(1) }
+                        onOpenAttendance = { onNavigateToTab(1) },
+                        onOpenChat = onOpenStudentChat
                     )
                 }
 
@@ -400,7 +429,8 @@ private fun StudentHeroCard(
     strings: AppStrings,
     student: Student,
     todayRecord: AttendanceRecord?,
-    onOpenAttendance: () -> Unit
+    onOpenAttendance: () -> Unit,
+    onOpenChat: () -> Unit
 ) {
     val avatarRes = if (StudentGender.safeValueOf(student.gender) == StudentGender.GIRL) {
         R.drawable.img_avatar_girl
@@ -501,6 +531,15 @@ private fun StudentHeroCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onOpenChat,
+                modifier = Modifier.fillMaxWidth().testTag("parent_open_chat_btn")
+            ) {
+                Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(strings.messageUstadBtn)
             }
         }
     }
