@@ -60,7 +60,7 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: manbaul-khairath-app-debug
           path: app/build/outputs/apk/debug/app-debug.apk
