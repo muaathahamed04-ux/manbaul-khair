@@ -1,4 +1,4 @@
-const CACHE_NAME = "manbaul-khairath-pwa-v1";
+const CACHE_NAME = "manbaul-khairath-pwa-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
