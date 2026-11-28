@@ -79,7 +79,7 @@ export async function ensureUserProfile(user) {
       displayName: (user.displayName || "Parent").trim().slice(0, 80),
       email: (user.email || `${user.uid}@madrasa.local`).trim().slice(0, 120),
       phone: "",
-      preferredLanguage: "ta",
+      preferredLanguage: "en",
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });

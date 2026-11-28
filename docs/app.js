@@ -45,7 +45,7 @@ const state = {
   authLoading: true,
   user: null,
   authError: null,
-  lang: localStorage.getItem("mkic_lang") || "ta",
+  lang: localStorage.getItem("mkic_lang_pref") || "en",
   isAdmin: false,
   isStaffUid: false,
   isStaffEmail: false,
@@ -342,8 +342,8 @@ function renderAuth(s) {
           <p class="muted" style="margin:0 0 12px;">${escapeHtml(s.collegeSubtitle)}</p>
 
           <div class="row" style="justify-content:center; margin-bottom:14px;">
-            <button class="chip-btn ${state.lang === "ta" ? "active" : ""}" data-lang="ta">தமிழ்</button>
             <button class="chip-btn ${state.lang === "en" ? "active" : ""}" data-lang="en">English</button>
+            <button class="chip-btn ${state.lang === "ta" ? "active" : ""}" data-lang="ta">தமிழ்</button>
           </div>
 
           <p style="font-weight:700; margin:0 0 4px;">${escapeHtml(s.welcomeTitle)}</p>
@@ -563,8 +563,8 @@ function renderParentBody(s) {
       <div class="row-between">
         <strong>${escapeHtml(s.languageSettingTitle)}</strong>
         <div class="row">
-          <button class="chip-btn ${state.lang === "ta" ? "active" : ""}" data-lang="ta">தமிழ்</button>
           <button class="chip-btn ${state.lang === "en" ? "active" : ""}" data-lang="en">English</button>
+          <button class="chip-btn ${state.lang === "ta" ? "active" : ""}" data-lang="ta">தமிழ்</button>
         </div>
       </div>
       <hr class="divider" style="margin:12px 0;" />
@@ -690,8 +690,8 @@ function renderStaffBody(s) {
     `).join("")}
     <div class="glass-card card-pad row-between">
       <div class="row">
-        <button class="chip-btn ${state.lang === "ta" ? "active" : ""}" data-lang="ta">தமிழ்</button>
         <button class="chip-btn ${state.lang === "en" ? "active" : ""}" data-lang="en">English</button>
+        <button class="chip-btn ${state.lang === "ta" ? "active" : ""}" data-lang="ta">தமிழ்</button>
       </div>
       <button class="btn btn-danger btn-sm" id="signOutBtn">${escapeHtml(s.signOutLabel)}</button>
     </div>
@@ -700,7 +700,7 @@ function renderStaffBody(s) {
 
 function render() {
   applyThemeFromInfo();
-  const s = STRINGS[state.lang] || STRINGS.ta;
+  const s = STRINGS[state.lang] || STRINGS.en;
   const appEl = document.getElementById("app");
   if (state.authLoading) return;
 
@@ -732,6 +732,7 @@ function render() {
         </div>
         <div class="header-actions">
           ${isStaff() ? `<button class="pill-btn ${staffMode ? "active-gold" : ""}" id="modeToggleBtn">${escapeHtml(staffMode ? s.switchToParent : s.switchToAdmin)}</button>` : ""}
+          <button class="pill-btn" data-lang="${state.lang === "en" ? "ta" : "en"}" title="${escapeHtml(s.languageSettingTitle)}">🌐 ${state.lang === "ta" ? "தமிழ்" : "EN"}</button>
         </div>
       </div>
     </header>
@@ -758,7 +759,7 @@ function render() {
 }
 
 function bindEvents() {
-  const s = STRINGS[state.lang] || STRINGS.ta;
+  const s = STRINGS[state.lang] || STRINGS.en;
   const appEl = document.getElementById("app");
 
   appEl.querySelector("#googleSignInBtn")?.addEventListener("click", async () => {
@@ -775,7 +776,7 @@ function bindEvents() {
   });
   appEl.querySelectorAll("[data-lang]").forEach((b) => b.addEventListener("click", async () => {
     state.lang = b.dataset.lang;
-    localStorage.setItem("mkic_lang", state.lang);
+    localStorage.setItem("mkic_lang_pref", state.lang);
     if (state.user) updatePreferredLanguage(state.user.uid, state.lang).catch(() => {});
     render();
   }));
@@ -973,7 +974,8 @@ subscribeAuth(async (user) => {
   }
   ensureUserProfile(user).catch(() => {});
   unsubs.profile = subscribeUserProfile(user.uid, (p) => {
-    if (p?.preferredLanguage && !localStorage.getItem("mkic_lang")) {
+    const explicitlyChosen = p?.updatedAt?.seconds && p?.createdAt?.seconds && p.updatedAt.seconds > p.createdAt.seconds;
+    if (p?.preferredLanguage && !localStorage.getItem("mkic_lang_pref") && (p.preferredLanguage === "en" || explicitlyChosen)) {
       state.lang = p.preferredLanguage;
     }
     render();

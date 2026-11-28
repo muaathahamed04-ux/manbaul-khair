@@ -13,7 +13,7 @@ enum class AppLanguage(val code: String) {
 
     companion object {
         fun fromCode(raw: String?): AppLanguage =
-            entries.firstOrNull { it.code == raw } ?: TAMIL
+            entries.firstOrNull { it.code == raw } ?: ENGLISH
     }
 }
 
@@ -124,7 +124,7 @@ data class UserProfile(
     val displayName: String = "",
     val email: String = "",
     val phone: String = "",
-    val preferredLanguage: String = "ta",
+    val preferredLanguage: String = "en",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

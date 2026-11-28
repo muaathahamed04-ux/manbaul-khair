@@ -73,7 +73,7 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
 
-    var language by remember { mutableStateOf(AppLanguage.TAMIL) }
+    var language by remember { mutableStateOf(AppLanguage.ENGLISH) }
     val strings = remember(language) { AppStrings(language) }
 
     var isLoading by remember { mutableStateOf(false) }

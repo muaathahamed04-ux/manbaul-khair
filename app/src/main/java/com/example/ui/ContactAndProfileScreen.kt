@@ -252,14 +252,14 @@ fun ContactAndProfileScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(
+                                selected = strings.language == AppLanguage.ENGLISH,
+                                onClick = { onSelectLanguage(AppLanguage.ENGLISH) },
+                                label = { Text("English") }
+                            )
+                            FilterChip(
                                 selected = strings.language == AppLanguage.TAMIL,
                                 onClick = { onSelectLanguage(AppLanguage.TAMIL) },
                                 label = { Text("தமிழ்") }
-                            )
-                            FilterChip(
-                                selected = strings.language == AppLanguage.ENGLISH,
-                                onClick = { onSelectLanguage(AppLanguage.ENGLISH) },
-                                label = { Text("EN") }
                             )
                         }
                     }

@@ -47,7 +47,7 @@ class MadrasaViewModel(
     val currentUserName: String
 ) : ViewModel() {
 
-    private val _selectedLanguage = MutableStateFlow(AppLanguage.TAMIL)
+    private val _selectedLanguage = MutableStateFlow(AppLanguage.ENGLISH)
     val selectedLanguage: StateFlow<AppLanguage> = _selectedLanguage.asStateFlow()
 
     private val _isStaffPortalActive = MutableStateFlow(false)
@@ -84,7 +84,14 @@ class MadrasaViewModel(
     val userProfile: StateFlow<UserProfile?> = repository.observeUserProfile(currentUserId)
         .map { profile ->
             if (profile != null) {
-                _selectedLanguage.value = AppLanguage.fromCode(profile.preferredLanguage)
+                val explicitlyChosen = profile.updatedAt != null &&
+                    profile.createdAt != null &&
+                    profile.updatedAt.seconds > profile.createdAt.seconds
+                _selectedLanguage.value = if (profile.preferredLanguage == AppLanguage.ENGLISH.code || explicitlyChosen) {
+                    AppLanguage.fromCode(profile.preferredLanguage)
+                } else {
+                    AppLanguage.ENGLISH
+                }
             }
             profile
         }

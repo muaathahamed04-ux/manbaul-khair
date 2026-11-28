@@ -329,7 +329,7 @@ class MadrasaRepository(
                     "displayName" to safeName,
                     "email" to safeEmail,
                     "phone" to "",
-                    "preferredLanguage" to "ta",
+                    "preferredLanguage" to "en",
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
