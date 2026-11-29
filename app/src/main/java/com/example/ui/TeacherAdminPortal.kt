@@ -242,30 +242,55 @@ fun TeacherAdminStudentsTab(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
                                     Text("${stu.fullName} (${stu.admissionNo})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Text("${stu.section} • ${stu.classLevel}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                    Text("Parent: ${stu.parentEmail.ifBlank { stu.parentName }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        "Parent: ${stu.parentEmail.ifBlank { stu.parentName }}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                                Row {
-                                    IconButton(onClick = { onMessageStudent(stu) }) {
-                                        Icon(Icons.Default.Chat, contentDescription = strings.messageParentBtn, tint = MaterialTheme.colorScheme.primary)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { onMessageStudent(stu) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Default.Chat, contentDescription = strings.messageParentBtn, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Chat", maxLines = 1)
                                     }
-                                    IconButton(onClick = {
-                                        editingStudent = stu
-                                        showStudentDialog = true
-                                    }) {
-                                        Icon(Icons.Default.Edit, contentDescription = "Edit student")
+                                    OutlinedButton(
+                                        onClick = {
+                                            editingStudent = stu
+                                            showStudentDialog = true
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                        modifier = Modifier.weight(1f).testTag("edit_student_${stu.id}")
+                                    ) {
+                                        Icon(Icons.Default.Edit, contentDescription = "Edit student", modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Edit", maxLines = 1)
                                     }
-                                    IconButton(onClick = { confirmingDeleteStudent = stu }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete student", tint = MaterialTheme.colorScheme.error)
+                                    OutlinedButton(
+                                        onClick = { confirmingDeleteStudent = stu },
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                        modifier = Modifier.weight(1f).testTag("delete_student_${stu.id}")
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete student", modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Delete", maxLines = 1)
                                     }
                                 }
                             }
@@ -281,16 +306,28 @@ fun TeacherAdminStudentsTab(
 fun TeacherAdminRollCallTab(
     strings: AppStrings,
     studentsState: UiState<List<Student>>,
+    dateKey: String,
+    rollCallRecords: Map<String, AttendanceRecord>,
+    onDateChange: (String) -> Unit,
     onMarkAttendance: (Student, String, String, String) -> Unit,
     onMessageStudent: (Student) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
-    var dateKey by remember { mutableStateOf(today) }
     var note by remember { mutableStateOf("") }
-    var markedMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var optimisticMap by remember(dateKey) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(rollCallRecords) {
+        if (optimisticMap.isNotEmpty()) {
+            optimisticMap = optimisticMap.filter { (id, st) -> rollCallRecords[id]?.status != st }
+        }
+    }
 
     val students = (studentsState as? UiState.Success)?.data.orEmpty()
+    val effectiveStatusFor: (String) -> String? = { stuId ->
+        optimisticMap[stuId] ?: rollCallRecords[stuId]?.status
+    }
+    val presentCount = students.count { effectiveStatusFor(it.id) == AttendanceStatus.PRESENT.name }
+    val absentCount = students.count { effectiveStatusFor(it.id) == AttendanceStatus.ABSENT.name }
+    val leaveCount = students.count { effectiveStatusFor(it.id) == AttendanceStatus.LEAVE.name }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -304,9 +341,14 @@ fun TeacherAdminRollCallTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Daily Roll Call", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StatusPill(label = "P: $presentCount", containerColor = PresentGreenContainer, contentColor = PresentGreen)
+                        StatusPill(label = "A: $absentCount", containerColor = AbsentCrimsonContainer, contentColor = AbsentCrimson)
+                        StatusPill(label = "L: $leaveCount", containerColor = LeaveAmberContainer, contentColor = LeaveAmber)
+                    }
                     OutlinedTextField(
                         value = dateKey,
-                        onValueChange = { dateKey = it },
+                        onValueChange = onDateChange,
                         label = { Text("Date (YYYY-MM-DD)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -331,7 +373,7 @@ fun TeacherAdminRollCallTab(
             }
         } else {
             items(students, key = { it.id }) { stu ->
-                val currentMarked = markedMap[stu.id]
+                val currentMarked = effectiveStatusFor(stu.id)
                 Card(
                     shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -356,6 +398,12 @@ fun TeacherAdminRollCallTab(
                                         AttendanceStatus.LEAVE -> LeaveAmberContainer to LeaveAmber
                                     }
                                     StatusPill(label = strings.attendanceShortLabel(st), containerColor = bg, contentColor = fg)
+                                } else {
+                                    StatusPill(
+                                        label = strings.notMarkedYet,
+                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                                 IconButton(onClick = { onMessageStudent(stu) }) {
                                     Icon(Icons.Default.Chat, contentDescription = strings.messageParentBtn, tint = MaterialTheme.colorScheme.primary)
@@ -366,34 +414,50 @@ fun TeacherAdminRollCallTab(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            val isP = currentMarked == "PRESENT"
+                            val isA = currentMarked == "ABSENT"
+                            val isL = currentMarked == "LEAVE"
                             Button(
                                 onClick = {
-                                    markedMap = markedMap + (stu.id to "PRESENT")
+                                    optimisticMap = optimisticMap + (stu.id to "PRESENT")
                                     onMarkAttendance(stu, dateKey, "PRESENT", note)
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = PresentGreen),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isP) PresentGreen else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (isP) MaterialTheme.colorScheme.onPrimary else PresentGreen
+                                ),
                                 modifier = Modifier.weight(1f).testTag("mark_present_${stu.id}")
                             ) {
-                                Text("Present")
+                                Text(if (isP) "✓ Present" else "Present", maxLines = 1)
                             }
                             Button(
                                 onClick = {
-                                    markedMap = markedMap + (stu.id to "ABSENT")
+                                    optimisticMap = optimisticMap + (stu.id to "ABSENT")
                                     onMarkAttendance(stu, dateKey, "ABSENT", note)
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = AbsentCrimson),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isA) AbsentCrimson else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (isA) MaterialTheme.colorScheme.onError else AbsentCrimson
+                                ),
                                 modifier = Modifier.weight(1f).testTag("mark_absent_${stu.id}")
                             ) {
-                                Text("Absent")
+                                Text(if (isA) "✓ Absent" else "Absent", maxLines = 1)
                             }
-                            OutlinedButton(
+                            Button(
                                 onClick = {
-                                    markedMap = markedMap + (stu.id to "LEAVE")
+                                    optimisticMap = optimisticMap + (stu.id to "LEAVE")
                                     onMarkAttendance(stu, dateKey, "LEAVE", note)
                                 },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isL) LeaveAmber else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (isL) MaterialTheme.colorScheme.onPrimary else LeaveAmber
+                                ),
                                 modifier = Modifier.weight(1f).testTag("mark_leave_${stu.id}")
                             ) {
-                                Text("Leave")
+                                Text(if (isL) "✓ Leave" else "Leave", maxLines = 1)
                             }
                         }
                     }

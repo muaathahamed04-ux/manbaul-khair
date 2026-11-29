@@ -11,6 +11,7 @@ import {
   subscribeStaffByEmail,
   subscribeStudents,
   subscribeStudentSub,
+  subscribeRollCallForDate,
   subscribeNotices,
   subscribeMadrasaInfo,
   subscribeLinkRequests,
@@ -66,6 +67,8 @@ const state = {
   fees: [],
   messages: [],
   chatDraft: "",
+  rollCallDate: todayKey(),
+  rollCallMap: {},
   notices: [],
   madrasaInfo: null,
   linkRequests: [],
@@ -84,11 +87,12 @@ const unsubs = {
   linkReq: null,
   admins: null,
   staffList: null,
+  rollCall: null,
   subCollections: []
 };
 
 function clearUserSubs() {
-  ["profile", "admin", "staffUid", "staffEmail", "students", "linkReq", "admins", "staffList"].forEach((k) => {
+  ["profile", "admin", "staffUid", "staffEmail", "students", "linkReq", "admins", "staffList", "rollCall"].forEach((k) => {
     if (unsubs[k]) { unsubs[k](); unsubs[k] = null; }
   });
   unsubs.subCollections.forEach((u) => u());
@@ -158,6 +162,19 @@ function bindStudentSubCollections() {
   });
 }
 
+function bindRollCall() {
+  if (unsubs.rollCall) { unsubs.rollCall(); unsubs.rollCall = null; }
+  const staffMode = isStaff() && state.staffMode;
+  if (!staffMode || !state.user || !state.students.length) {
+    state.rollCallMap = {};
+    return;
+  }
+  unsubs.rollCall = subscribeRollCallForDate(state.students, state.rollCallDate || todayKey(), (map) => {
+    state.rollCallMap = map;
+    render();
+  });
+}
+
 function bindStudents() {
   if (unsubs.students) unsubs.students();
   if (unsubs.linkReq) unsubs.linkReq();
@@ -169,6 +186,7 @@ function bindStudents() {
       state.selectedStudentId = state.students[0]?.id || null;
     }
     bindStudentSubCollections();
+    bindRollCall();
     render();
   }, () => {});
   unsubs.linkReq = subscribeLinkRequests(state.user.uid, staffMode, state.isAdmin, (list) => {
@@ -599,20 +617,18 @@ function renderStaffBody(s) {
       </div>
       ${list.length
         ? list.map((st) => `<div class="glass-card card-pad">
-            <div class="row-between">
-              <div class="row">
-                <img class="avatar-sm" src="${st.gender === "GIRL" ? "./assets/img_avatar_girl.jpg" : "./assets/img_avatar_boy.jpg"}" alt="Student" />
-                <div>
-                  <strong>${escapeHtml(st.fullName)}</strong>
-                  <div class="muted">${escapeHtml(st.admissionNo)} • ${escapeHtml(st.classLevel || st.section)}</div>
-                  ${st.parentEmail ? `<div class="small-label">Parent: ${escapeHtml(st.parentEmail)}</div>` : `<div class="small-label" style="color:var(--absent);">Parent email not linked</div>`}
-                </div>
+            <div class="student-card-head">
+              <img class="avatar-sm" src="${st.gender === "GIRL" ? "./assets/img_avatar_girl.jpg" : "./assets/img_avatar_boy.jpg"}" alt="Student" />
+              <div class="student-card-meta">
+                <strong>${escapeHtml(st.fullName)}</strong>
+                <div class="muted">${escapeHtml(st.admissionNo)} • ${escapeHtml(st.classLevel || st.section)}</div>
+                ${st.parentEmail ? `<div class="small-label">Parent: ${escapeHtml(st.parentEmail)}</div>` : `<div class="small-label" style="color:var(--absent);">Parent email not linked</div>`}
               </div>
-              <div class="row">
-                <button class="btn btn-outline btn-sm" data-open-chat="${escapeHtml(st.id)}" title="${escapeHtml(s.messageParentBtn)}">💬</button>
-                <button class="btn btn-outline btn-sm" data-edit-stu="${escapeHtml(st.id)}">Edit</button>
-                ${state.isAdmin ? `<button class="btn btn-danger btn-sm" data-del-stu="${escapeHtml(st.id)}">Del</button>` : ""}
-              </div>
+            </div>
+            <div class="student-card-actions">
+              <button class="btn btn-outline btn-sm" data-open-chat="${escapeHtml(st.id)}" title="${escapeHtml(s.messageParentBtn)}">💬 Chat</button>
+              <button class="btn btn-outline btn-sm" data-edit-stu="${escapeHtml(st.id)}">Edit</button>
+              ${state.isAdmin ? `<button class="btn btn-danger btn-sm" data-del-stu="${escapeHtml(st.id)}">Del</button>` : ""}
             </div>
           </div>`).join("")
         : `<div class="glass-card card-pad"><p class="muted" style="margin:0;">No students found. Tap + Add to register.</p></div>`}
@@ -620,20 +636,43 @@ function renderStaffBody(s) {
   }
 
   if (state.staffTab === "rollcall") {
-    const today = todayKey();
+    const activeDate = state.rollCallDate || todayKey();
+    const presentCnt = state.students.filter((st) => state.rollCallMap[st.id]?.status === "PRESENT").length;
+    const absentCnt = state.students.filter((st) => state.rollCallMap[st.id]?.status === "ABSENT").length;
+    const leaveCnt = state.students.filter((st) => state.rollCallMap[st.id]?.status === "LEAVE").length;
     return `
-      <div class="glass-card card-pad row-between"><strong>Daily Roll Call</strong><span class="pill pill-gold">${today}</span></div>
-      ${state.students.map((st) => `<div class="glass-card card-pad">
-        <div class="row-between" style="margin-bottom:8px;">
-          <div style="font-weight:700;">${escapeHtml(st.fullName)} <span class="muted">(${escapeHtml(st.classLevel || st.section)})</span></div>
-          <button class="btn btn-outline btn-sm" data-open-chat="${escapeHtml(st.id)}">💬 ${escapeHtml(s.sendBtnLabel)}</button>
+      <div class="glass-card card-pad">
+        <div class="row-between" style="flex-wrap:wrap;">
+          <strong>Daily Roll Call</strong>
+          <input type="date" class="input" id="rollCallDate" value="${escapeHtml(activeDate)}" style="width:auto; min-height:38px; padding:6px 10px;" />
         </div>
-        <div class="grid-3">
-          <button class="btn btn-present btn-sm" data-att="${escapeHtml(st.id)}:PRESENT">Present</button>
-          <button class="btn btn-absent btn-sm" data-att="${escapeHtml(st.id)}:ABSENT">Absent</button>
-          <button class="btn btn-outline btn-sm" data-att="${escapeHtml(st.id)}:LEAVE">Leave</button>
+        <div class="chip-wrap" style="margin-top:8px;">
+          <span class="pill pill-present">${escapeHtml(statusLabel(s, "PRESENT"))}: ${presentCnt}</span>
+          <span class="pill pill-absent">${escapeHtml(statusLabel(s, "ABSENT"))}: ${absentCnt}</span>
+          <span class="pill pill-leave">${escapeHtml(statusLabel(s, "LEAVE"))}: ${leaveCnt}</span>
+          <span class="pill pill-neutral">${escapeHtml(s.notMarkedYet)}: ${Math.max(0, state.students.length - presentCnt - absentCnt - leaveCnt)}</span>
         </div>
-      </div>`).join("")}
+      </div>
+      ${state.students.map((st) => {
+        const rec = state.rollCallMap[st.id];
+        const cur = rec?.status || "";
+        return `<div class="glass-card card-pad">
+          <div class="row-between" style="margin-bottom:8px; flex-wrap:wrap;">
+            <div style="font-weight:700; min-width:0; flex:1; overflow-wrap:anywhere;">
+              ${escapeHtml(st.fullName)} <span class="muted">(${escapeHtml(st.classLevel || st.section)})</span>
+            </div>
+            <div class="row" style="gap:6px; flex-shrink:0;">
+              <span class="pill ${cur ? pillClass(cur) : "pill-neutral"}">${cur ? escapeHtml(statusLabel(s, cur)) : escapeHtml(s.notMarkedYet)}</span>
+              <button class="btn btn-outline btn-sm" data-open-chat="${escapeHtml(st.id)}">💬</button>
+            </div>
+          </div>
+          <div class="grid-3">
+            <button class="btn ${cur === "PRESENT" ? "btn-present" : "btn-outline"} btn-sm" data-att="${escapeHtml(st.id)}:PRESENT">${cur === "PRESENT" ? "✓ " : ""}Present</button>
+            <button class="btn ${cur === "ABSENT" ? "btn-absent" : "btn-outline"} btn-sm" data-att="${escapeHtml(st.id)}:ABSENT">${cur === "ABSENT" ? "✓ " : ""}Absent</button>
+            <button class="btn ${cur === "LEAVE" ? "btn-leave" : "btn-outline"} btn-sm" data-att="${escapeHtml(st.id)}:LEAVE">${cur === "LEAVE" ? "✓ " : ""}Leave</button>
+          </div>
+        </div>`;
+      }).join("")}
     `;
   }
 
@@ -831,13 +870,21 @@ function bindEvents() {
       showToast(e.message || "Delete failed");
     }
   }));
+  appEl.querySelector("#rollCallDate")?.addEventListener("change", (e) => {
+    state.rollCallDate = e.target.value || todayKey();
+    bindRollCall();
+    render();
+  });
   appEl.querySelectorAll("[data-att]").forEach((b) => b.addEventListener("click", async () => {
     const [stuId, status] = b.dataset.att.split(":");
     const stu = state.students.find((x) => x.id === stuId);
     if (!stu) return;
+    const activeDate = state.rollCallDate || todayKey();
     try {
-      await markAttendance(state.user.uid, stu, todayKey(), status, "");
-      showToast(`${stu.fullName}: ${status}`);
+      state.rollCallMap = { ...state.rollCallMap, [stu.id]: { ...(state.rollCallMap[stu.id] || {}), status, dateKey: activeDate } };
+      render();
+      await markAttendance(state.user.uid, stu, activeDate, status, "");
+      showToast(`${stu.fullName}: ${statusLabel(s, status)}`);
     } catch (e) {
       showToast(e.message || "Attendance update failed");
     }
@@ -1015,6 +1062,7 @@ subscribeAuth(async (user) => {
     state.fees = [];
     state.messages = [];
     state.chatDraft = "";
+    state.rollCallMap = {};
     state.linkRequests = [];
     state.admins = [];
     state.staffList = [];

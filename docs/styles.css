@@ -263,6 +263,35 @@ html, body {
   color: #fff;
 }
 
+.btn-leave {
+  background: var(--leave);
+  color: #fff;
+}
+
+.student-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.student-card-meta {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.student-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--outline);
+}
+
 .btn-full {
   width: 100%;
 }

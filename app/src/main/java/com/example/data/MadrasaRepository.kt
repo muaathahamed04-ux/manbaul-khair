@@ -206,6 +206,28 @@ class MadrasaRepository(
         observeStudentSubcollection(studentId, "attendance", uid, email, staffMode, isAdmin, AttendanceRecord::class.java)
             .map { list -> list.sortedByDescending { it.dateKey } }
 
+    fun observeAttendanceForDate(students: List<Student>, dateKey: String): Flow<Map<String, AttendanceRecord>> {
+        val cleanKey = dateKey.trim().take(12)
+        if (students.isEmpty() || !cleanKey.matches(Regex("^[a-zA-Z0-9_\\-]{8,12}$"))) {
+            return flowOf(emptyMap())
+        }
+        val perStudentFlows = students.take(200).map { stu ->
+            db.collection("students").document(stu.id)
+                .collection("attendance").document(cleanKey)
+                .snapshots()
+                .map { snap ->
+                    stu.id to snap.toObject(AttendanceRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { error ->
+                    if (error is CancellationException) throw error
+                    emit(stu.id to null)
+                }
+        }
+        return combine(perStudentFlows) { pairs ->
+            pairs.mapNotNull { (id, rec) -> rec?.let { id to it } }.toMap()
+        }
+    }
+
     fun observeProgress(studentId: String, uid: String, email: String, staffMode: Boolean, isAdmin: Boolean): Flow<List<AcademicProgress>> =
         observeStudentSubcollection(studentId, "progress", uid, email, staffMode, isAdmin, AcademicProgress::class.java)
             .map { list -> list.sortedByDescending { it.recordedDate } }

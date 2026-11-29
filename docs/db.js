@@ -190,6 +190,30 @@ export function subscribeStudentSub(studentId, subName, user, staffMode, isAdmin
   return observeQuery(q, onData, () => onData([]));
 }
 
+export function subscribeRollCallForDate(students, dateKey, onData) {
+  const cleanKey = safeDateStr(dateKey).slice(0, 12);
+  if (!Array.isArray(students) || !students.length || cleanKey.length < 8) {
+    onData({});
+    return () => {};
+  }
+  const map = {};
+  const unsubs = students.slice(0, 200).map((stu) =>
+    onSnapshot(
+      doc(db, "students", stu.id, "attendance", cleanKey),
+      (snap) => {
+        if (snap.exists()) {
+          map[stu.id] = { id: snap.id, ...snap.data() };
+        } else {
+          delete map[stu.id];
+        }
+        onData({ ...map });
+      },
+      () => {}
+    )
+  );
+  return () => unsubs.forEach((u) => u());
+}
+
 export function subscribeNotices(onData) {
   const q = query(collection(db, "notices"), where("visibility", "==", "published"));
   return observeQuery(q, (list) => {

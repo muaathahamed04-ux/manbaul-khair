@@ -55,6 +55,11 @@ class MadrasaViewModel(
 
     private val _selectedStudentId = MutableStateFlow<String?>(null)
 
+    private val _rollCallDateKey = MutableStateFlow(
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+    )
+    val rollCallDateKey: StateFlow<String> = _rollCallDateKey.asStateFlow()
+
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val events = _events.asSharedFlow()
 
@@ -150,6 +155,17 @@ class MadrasaViewModel(
         }
         .toUiState(TAG, "Failed to load attendance")
 
+    val rollCallRecordsState: StateFlow<Map<String, AttendanceRecord>> =
+        combine(isStaffPortalActive, staffStudentsState, _rollCallDateKey) { staffMode, studentsState, dateKey ->
+            Triple(staffMode, (studentsState as? UiState.Success)?.data.orEmpty(), dateKey)
+        }.flatMapLatest { (staffMode, students, dateKey) ->
+            if (!staffMode || students.isEmpty()) flowOf(emptyMap())
+            else repository.observeAttendanceForDate(students, dateKey)
+        }.catch { error ->
+            if (error is CancellationException) throw error
+            emit(emptyMap())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyMap())
+
     val progressState: StateFlow<UiState<List<AcademicProgress>>> = activeStudentKey
         .flatMapLatest { (studentId, staffMode, admin) ->
             if (studentId.isNullOrBlank()) flowOf(emptyList())
@@ -243,6 +259,10 @@ class MadrasaViewModel(
 
     fun selectStudent(studentId: String) {
         _selectedStudentId.value = studentId
+    }
+
+    fun setRollCallDate(dateKey: String) {
+        _rollCallDateKey.value = dateKey
     }
 
     fun setPortalMode(staffPortal: Boolean) {

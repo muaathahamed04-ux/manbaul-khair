@@ -183,6 +183,8 @@ private fun AuthenticatedMadrasaApp(
     val staffList by viewModel.staffListState.collectAsStateWithLifecycle()
     val adminAccessList by viewModel.adminAccessList.collectAsStateWithLifecycle()
     val emailStaffList by viewModel.emailStaffList.collectAsStateWithLifecycle()
+    val rollCallDateKey by viewModel.rollCallDateKey.collectAsStateWithLifecycle()
+    val rollCallRecords by viewModel.rollCallRecordsState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var parentTab by rememberSaveable { mutableIntStateOf(0) }
@@ -394,6 +396,9 @@ private fun AuthenticatedMadrasaApp(
                             1 -> TeacherAdminRollCallTab(
                                 strings = strings,
                                 studentsState = activeStudentsState,
+                                dateKey = rollCallDateKey,
+                                rollCallRecords = rollCallRecords,
+                                onDateChange = viewModel::setRollCallDate,
                                 onMarkAttendance = viewModel::markAttendance,
                                 onMessageStudent = { stu ->
                                     viewModel.selectStudent(stu.id)
