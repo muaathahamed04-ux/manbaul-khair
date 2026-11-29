@@ -202,7 +202,7 @@ export function openStudentModal({ user, student, madrasaInfo, s, showToast }) {
 export function openRecordModal({ type, user, student, madrasaInfo, s, showToast }) {
   const kind = type === "exams" ? "exam" : (type === "fees" ? "fee" : type);
   const today = todayKey();
-  const defaultFeeAmt = madrasaInfo?.defaultMonthlyFee || 2500;
+  const defaultFeeAmt = madrasaInfo?.defaultMonthlyFee ?? 2500;
   const defaultCurrency = madrasaInfo?.defaultFeeCurrency || "LKR";
 
   const bodies = {
@@ -297,12 +297,18 @@ export function openRecordModal({ type, user, student, madrasaInfo, s, showToast
         } else if (kind === "exam") {
           const examTitle = root.querySelector("#exTitle").value.trim();
           const subject = root.querySelector("#exSub").value.trim();
-          if (!examTitle || !subject) return showToast("Fill Exam Title and Subject");
+          const marksRaw = root.querySelector("#exMarks").value.trim();
+          const maxRaw = root.querySelector("#exMax").value.trim();
+          if (!examTitle || !subject || marksRaw === "") return showToast("Fill Exam Title, Subject, and Marks");
+          const marksNum = Number(marksRaw);
+          const maxNum = maxRaw === "" ? 100 : Number(maxRaw);
+          if (!Number.isFinite(marksNum) || marksNum < 0 || marksNum > 1000) return showToast("Marks must be between 0 and 1000");
+          if (!Number.isFinite(maxNum) || maxNum < 1 || maxNum > 1000) return showToast("Max Marks must be between 1 and 1000");
           await addExam(user.uid, student, {
             examTitle,
             subject,
-            marksObtained: root.querySelector("#exMarks").value,
-            maxMarks: root.querySelector("#exMax").value,
+            marksObtained: Math.round(marksNum),
+            maxMarks: Math.round(maxNum),
             grade: root.querySelector("#exGrade").value,
             teacherRemarks: root.querySelector("#exRem").value,
             examDate: root.querySelector("#exDate").value || today
@@ -332,11 +338,14 @@ export function openRecordModal({ type, user, student, madrasaInfo, s, showToast
         } else if (kind === "fee") {
           const title = root.querySelector("#feTitle").value.trim();
           const monthLabel = root.querySelector("#feMonth").value.trim();
+          const amtRaw = root.querySelector("#feAmt").value.trim();
+          const amtNum = Number(amtRaw);
           if (!title || !monthLabel) return showToast("Fill Fee Title and Month");
+          if (amtRaw === "" || !Number.isFinite(amtNum) || amtNum < 0 || amtNum > 1000000) return showToast("Enter a valid fee amount (0 - 1,000,000)");
           await addFee(user.uid, student, {
             title,
             monthLabel,
-            amount: root.querySelector("#feAmt").value,
+            amount: Math.round(amtNum),
             currency: defaultCurrency,
             status: root.querySelector("#feStatus").value,
             dueDate: root.querySelector("#feDue").value || today
@@ -541,24 +550,37 @@ export function openBrandingModal({ madrasaInfo, s, showToast }) {
 }
 
 export function openTeamModal({ user, admins, staffList, s, showToast }) {
+  let curAdmins = [...admins];
+  let curStaff = [...staffList];
+
   const renderRows = (root) => {
     const adminHtml = [
       ...BOOTSTRAPPED_ADMIN_EMAILS.map((em) => `<div class="row-between" style="padding:6px 0;"><span style="font-size:0.84rem;">${escapeHtml(em)}</span><span class="pill pill-gold">Primary</span></div>`),
-      ...admins.map((a) => `<div class="row-between" style="padding:6px 0;"><span style="font-size:0.84rem;">${escapeHtml(a.name || a.email)} (${escapeHtml(a.email)})</span><button class="btn btn-outline btn-sm" data-del-admin="${escapeHtml(a.email)}">Remove</button></div>`)
+      ...curAdmins.map((a) => `<div class="row-between" style="padding:6px 0;"><span style="font-size:0.84rem;">${escapeHtml(a.name || a.email)} (${escapeHtml(a.email)})</span><button class="btn btn-outline btn-sm" data-del-admin="${escapeHtml(a.email)}">Remove</button></div>`)
     ].join("");
-    const staffHtml = staffList.length
-      ? staffList.map((st) => `<div class="row-between" style="padding:6px 0;"><span style="font-size:0.84rem;">${escapeHtml(st.name || st.email)} — ${escapeHtml(st.designation || "Teacher")} (${escapeHtml(st.email)})</span><button class="btn btn-outline btn-sm" data-del-staff="${escapeHtml(st.email)}">Remove</button></div>`).join("")
+    const staffHtml = curStaff.length
+      ? curStaff.map((st) => `<div class="row-between" style="padding:6px 0;"><span style="font-size:0.84rem;">${escapeHtml(st.name || st.email)} — ${escapeHtml(st.designation || "Teacher")} (${escapeHtml(st.email)})</span><button class="btn btn-outline btn-sm" data-del-staff="${escapeHtml(st.email)}">Remove</button></div>`).join("")
       : `<p class="muted">No extra teachers added yet.</p>`;
 
     root.querySelector("#tmAdmins").innerHTML = adminHtml;
     root.querySelector("#tmStaff").innerHTML = staffHtml;
     root.querySelectorAll("[data-del-admin]").forEach((b) => b.addEventListener("click", async () => {
-      await removeAdminByEmail(b.dataset.delAdmin);
-      showToast("Admin removed");
+      const target = b.dataset.delAdmin;
+      try {
+        await removeAdminByEmail(target);
+        curAdmins = curAdmins.filter((a) => a.email !== target);
+        renderRows(root);
+        showToast("Admin removed");
+      } catch (e) { showToast(e.message || "Remove failed"); }
     }));
     root.querySelectorAll("[data-del-staff]").forEach((b) => b.addEventListener("click", async () => {
-      await removeStaffByEmail(b.dataset.delStaff);
-      showToast("Teacher removed");
+      const target = b.dataset.delStaff;
+      try {
+        await removeStaffByEmail(target);
+        curStaff = curStaff.filter((st) => st.email !== target);
+        renderRows(root);
+        showToast("Teacher removed");
+      } catch (e) { showToast(e.message || "Remove failed"); }
     }));
   };
 

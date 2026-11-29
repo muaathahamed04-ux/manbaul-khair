@@ -34,6 +34,16 @@ export const db = getFirestore(firebaseApp, FIRESTORE_DATABASE_ID);
 
 const EMAIL_REGEX = /^[^/\s@]+@[^/\s@]+\.[^/\s@]+$/;
 
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function safeDateStr(raw) {
+  const clean = (raw || "").trim().slice(0, 16);
+  return clean.length >= 8 ? clean : todayStr();
+}
+
 export function isBootstrappedAdmin(user) {
   if (!user || !user.emailVerified || !user.email) return false;
   return BOOTSTRAPPED_ADMIN_EMAILS.includes(user.email.trim().toLowerCase());
@@ -213,16 +223,19 @@ export function subscribeEmailStaffList(isAdmin, onData) {
 
 // Mutations matching firestore.rules strictly
 export async function upsertStudent(uid, student) {
+  const admissionNo = (student.admissionNo || "").trim().slice(0, 40);
+  const fullName = (student.fullName || "").trim().slice(0, 80);
+  if (!admissionNo || !fullName) throw new Error("Admission No and Student Name are required");
   const teachers = Array.from(new Set([...(student.teacherUids || []), uid].filter(Boolean))).slice(0, 20);
   const payload = {
-    admissionNo: (student.admissionNo || "").trim().slice(0, 40),
-    fullName: (student.fullName || "").trim().slice(0, 80),
+    admissionNo,
+    fullName,
     arabicName: (student.arabicName || "").trim().slice(0, 80),
     tamilName: (student.tamilName || "").trim().slice(0, 80),
-    classLevel: (student.classLevel || "").trim().slice(0, 60),
+    classLevel: (student.classLevel || "").trim().slice(0, 60) || "Hifz A",
     section: student.section || "HIFZ",
     gender: student.gender || "BOY",
-    parentName: (student.parentName || "Parent").trim().slice(0, 80) || "Parent",
+    parentName: (student.parentName || "").trim().slice(0, 80) || "Parent",
     parentEmail: (student.parentEmail || "").trim().toLowerCase().slice(0, 120),
     parentUid: (student.parentUid || "").trim().slice(0, 128),
     parentPhone: (student.parentPhone || "").trim().slice(0, 30),
@@ -244,14 +257,15 @@ export function deleteStudent(studentId) {
 }
 
 export async function markAttendance(uid, student, dateKey, status, note) {
-  const ref = doc(db, "students", student.id, "attendance", dateKey);
+  const cleanKey = safeDateStr(dateKey).slice(0, 12);
+  const ref = doc(db, "students", student.id, "attendance", cleanKey);
   const existing = await getDoc(ref);
   const teachers = Array.from(new Set([...(student.teacherUids || []), uid].filter(Boolean))).slice(0, 20);
   const payload = {
     parentUid: student.parentUid || "",
     parentEmail: student.parentEmail || "",
     teacherUids: teachers,
-    dateKey,
+    dateKey: cleanKey,
     status,
     note: (note || "").trim().slice(0, 240),
     alertSent: status === "ABSENT",
@@ -284,20 +298,22 @@ export function addProgress(uid, student, p) {
     currentLesson: p.currentLesson.trim().slice(0, 120),
     qualityRating: p.qualityRating,
     remarks: (p.remarks || "").trim().slice(0, 300),
-    recordedDate: p.recordedDate.trim().slice(0, 16)
+    recordedDate: safeDateStr(p.recordedDate)
   });
 }
 
 export function addExam(uid, student, e) {
+  const obtained = Math.max(0, Math.min(1000, Math.round(Number(e.marksObtained) || 0)));
+  const max = Math.max(1, Math.min(1000, Math.round(Number(e.maxMarks) || 100)));
   return addDoc(collection(db, "students", student.id, "exams"), {
     ...subBaseFields(uid, student),
     examTitle: e.examTitle.trim().slice(0, 80),
     subject: e.subject.trim().slice(0, 80),
-    marksObtained: Number(e.marksObtained) || 0,
-    maxMarks: Number(e.maxMarks) || 100,
-    grade: (e.grade || "A").trim().slice(0, 12),
+    marksObtained: obtained,
+    maxMarks: max,
+    grade: (e.grade || "").trim().slice(0, 12) || "A",
     teacherRemarks: (e.teacherRemarks || "").trim().slice(0, 300),
-    examDate: e.examDate.trim().slice(0, 16)
+    examDate: safeDateStr(e.examDate)
   });
 }
 
@@ -307,7 +323,7 @@ export function addHomework(uid, student, h) {
     title: h.title.trim().slice(0, 100),
     subject: h.subject.trim().slice(0, 80),
     description: (h.description || h.title).trim().slice(0, 400) || "Homework assigned",
-    dueDate: h.dueDate.trim().slice(0, 16),
+    dueDate: safeDateStr(h.dueDate),
     homeworkType: h.homeworkType,
     status: "ASSIGNED"
   });
@@ -327,21 +343,23 @@ export function addDiscipline(uid, student, d) {
     title: d.title.trim().slice(0, 100),
     notes: (d.notes || d.title).trim().slice(0, 400) || "Noted by Madrasa",
     severity: d.severity,
-    recordedDate: d.recordedDate.trim().slice(0, 16),
-    recordedByName: (d.recordedByName || "Madrasa Ustad").trim().slice(0, 80)
+    recordedDate: safeDateStr(d.recordedDate),
+    recordedByName: (d.recordedByName || "").trim().slice(0, 80) || "Madrasa Ustad"
   });
 }
 
 export function addFee(uid, student, f) {
+  const cleanDue = safeDateStr(f.dueDate);
+  const parsedAmt = Math.round(Number(f.amount) || 0);
   return addDoc(collection(db, "students", student.id, "fees"), {
     ...subBaseFields(uid, student),
     title: f.title.trim().slice(0, 100),
     monthLabel: f.monthLabel.trim().slice(0, 40),
-    amount: Math.max(0, Math.min(1000000, parseInt(f.amount, 10) || 0)),
-    currency: (f.currency || "LKR").trim().slice(0, 8),
+    amount: Math.max(0, Math.min(1000000, parsedAmt)),
+    currency: (f.currency || "").trim().slice(0, 8) || "LKR",
     status: f.status,
-    dueDate: f.dueDate.trim().slice(0, 16),
-    paidDate: f.status === "PAID" ? f.dueDate.trim().slice(0, 16) : "",
+    dueDate: cleanDue,
+    paidDate: f.status === "PAID" ? cleanDue : "",
     receiptNo: f.status === "PAID" ? (f.receiptNo || `RCPT-${Date.now() % 10000}`).trim().slice(0, 40) : "",
     paymentMethod: f.status === "PAID" ? "Madrasa Office" : ""
   });
@@ -350,7 +368,7 @@ export function addFee(uid, student, f) {
 export function markFeePaid(studentId, feeId, today) {
   return updateDoc(doc(db, "students", studentId, "fees", feeId), {
     status: "PAID",
-    paidDate: today,
+    paidDate: safeDateStr(today),
     receiptNo: `RCPT-${Date.now() % 10000}`,
     paymentMethod: "Madrasa Office",
     updatedAt: serverTimestamp()
@@ -407,16 +425,17 @@ export function deleteNotice(noticeId) {
 }
 
 export function saveMadrasaInfo(info) {
+  const phone = (info.phone || "").trim().slice(0, 30) || "+94 65 224 5678";
   return setDoc(doc(db, "madrasa_info", "main"), {
-    collegeName: (info.collegeName || "Manbaul Khairath Islamic College").trim().slice(0, 100),
-    arabicName: (info.arabicName || "المدرسة المنبع الخيرات").trim().slice(0, 100),
-    tamilName: (info.tamilName || "மன்பஉல் கைராத் இஸ்லாமியக் கல்லூரி").trim().slice(0, 100),
-    address: (info.address || "Manbaul Khairath Campus").trim().slice(0, 240),
-    phone: (info.phone || "+94 65 224 5678").trim().slice(0, 30),
-    emergencyPhone: (info.emergencyPhone || info.phone || "+94 77 123 4567").trim().slice(0, 30),
-    email: (info.email || "office@manbaulkhairath.edu").trim().slice(0, 120),
-    officeHours: (info.officeHours || "Mon - Sat, 8:00 AM - 4:30 PM").trim().slice(0, 100),
-    principalName: (info.principalName || "Principal Office").trim().slice(0, 80),
+    collegeName: (info.collegeName || "").trim().slice(0, 100) || "Manbaul Khairath Islamic College",
+    arabicName: (info.arabicName || "").trim().slice(0, 100) || "المدرسة المنبع الخيرات",
+    tamilName: (info.tamilName || "").trim().slice(0, 100) || "மன்பஉல் கைராத் இஸ்லாமியக் கல்லூரி",
+    address: (info.address || "").trim().slice(0, 240) || "Manbaul Khairath Campus",
+    phone,
+    emergencyPhone: (info.emergencyPhone || "").trim().slice(0, 30) || phone,
+    email: (info.email || "").trim().slice(0, 120) || "office@manbaulkhairath.edu",
+    officeHours: (info.officeHours || "").trim().slice(0, 100) || "Mon - Sat, 8:00 AM - 4:30 PM",
+    principalName: (info.principalName || "").trim().slice(0, 80) || "Principal Office",
     visibility: "public",
     bannerImageBase64: info.bannerImageBase64 || "",
     backgroundImageBase64: info.backgroundImageBase64 || "",
@@ -424,7 +443,7 @@ export function saveMadrasaInfo(info) {
     cardOpacity: Math.max(75, Math.min(100, parseInt(info.cardOpacity, 10) || 90)),
     welcomeBannerTitle: (info.welcomeBannerTitle || "").trim().slice(0, 120),
     welcomeBannerMessage: (info.welcomeBannerMessage || "").trim().slice(0, 320),
-    defaultFeeCurrency: (info.defaultFeeCurrency || "LKR").trim().slice(0, 8) || "LKR",
+    defaultFeeCurrency: (info.defaultFeeCurrency || "").trim().slice(0, 8) || "LKR",
     defaultMonthlyFee: Math.max(0, Math.min(1000000, parseInt(info.defaultMonthlyFee, 10) || 0)),
     customClassesCsv: (info.customClassesCsv || "").trim().slice(0, 400),
     updatedAt: serverTimestamp()
@@ -434,8 +453,8 @@ export function saveMadrasaInfo(info) {
 export function submitLinkRequest(user, phone, admissionNo, studentName, note) {
   return addDoc(collection(db, "link_requests"), {
     parentUid: user.uid,
-    parentEmail: (user.email || "").trim().toLowerCase().slice(0, 120),
-    parentName: (user.displayName || "Parent").trim().slice(0, 80),
+    parentEmail: (user.email || `${user.uid}@madrasa.local`).trim().toLowerCase().slice(0, 120),
+    parentName: (user.displayName || "").trim().slice(0, 80) || "Parent",
     parentPhone: (phone || "").trim().slice(0, 30),
     admissionNo: admissionNo.trim().slice(0, 40),
     studentName: studentName.trim().slice(0, 80),
@@ -482,9 +501,9 @@ export function addAdminByEmail(addedByEmail, email, name) {
   if (!EMAIL_REGEX.test(clean)) throw new Error("Enter a valid Gmail address");
   return setDoc(doc(db, "admins", clean), {
     email: clean,
-    name: name.trim().slice(0, 80),
+    name: (name || "").trim().slice(0, 80) || "Co-Admin",
     active: true,
-    addedByEmail: (addedByEmail || "admin@manbaul.edu").trim().toLowerCase().slice(0, 120),
+    addedByEmail: (addedByEmail || "").trim().toLowerCase().slice(0, 120) || "admin@manbaul.edu",
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   });
@@ -499,10 +518,10 @@ export function addStaffByEmail(addedByEmail, email, name, designation) {
   if (!EMAIL_REGEX.test(clean)) throw new Error("Enter a valid Gmail address");
   return setDoc(doc(db, "staff_by_email", clean), {
     email: clean,
-    name: name.trim().slice(0, 80),
-    designation: designation.trim().slice(0, 60),
+    name: (name || "").trim().slice(0, 80) || "Teacher",
+    designation: (designation || "").trim().slice(0, 60) || "Ustad",
     active: true,
-    addedByEmail: (addedByEmail || "admin@manbaul.edu").trim().toLowerCase().slice(0, 120),
+    addedByEmail: (addedByEmail || "").trim().toLowerCase().slice(0, 120) || "admin@manbaul.edu",
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   });

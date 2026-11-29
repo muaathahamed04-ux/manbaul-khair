@@ -57,6 +57,11 @@ class MadrasaRepository(
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
     }
 
+    private fun safeDateString(raw: String): String {
+        val clean = raw.trim().take(16)
+        return if (clean.length >= 8) clean else java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+    }
+
     private fun isBootstrappedAdmin(): Boolean {
         val user = auth.currentUser ?: return false
         return user.isEmailVerified && (user.email?.lowercase() in BOOTSTRAPPED_ADMIN_EMAILS)
@@ -479,7 +484,7 @@ class MadrasaRepository(
                 "currentLesson" to progress.currentLesson.trim().take(120),
                 "qualityRating" to progress.qualityRating,
                 "remarks" to progress.remarks.trim().take(300),
-                "recordedDate" to progress.recordedDate.trim().take(16),
+                "recordedDate" to safeDateString(progress.recordedDate),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -513,7 +518,7 @@ class MadrasaRepository(
                 "maxMarks" to exam.maxMarks,
                 "grade" to exam.grade.trim().ifBlank { "A" }.take(12),
                 "teacherRemarks" to exam.teacherRemarks.trim().take(300),
-                "examDate" to exam.examDate.trim().take(16),
+                "examDate" to safeDateString(exam.examDate),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -545,7 +550,7 @@ class MadrasaRepository(
                 "title" to hw.title.trim().take(100),
                 "subject" to hw.subject.trim().take(80),
                 "description" to hw.description.trim().take(400),
-                "dueDate" to hw.dueDate.trim().take(16),
+                "dueDate" to safeDateString(hw.dueDate),
                 "homeworkType" to hw.homeworkType,
                 "status" to hw.status,
                 "createdAt" to FieldValue.serverTimestamp(),
@@ -596,7 +601,7 @@ class MadrasaRepository(
                 "title" to remark.title.trim().take(100),
                 "notes" to remark.notes.trim().take(400),
                 "severity" to remark.severity,
-                "recordedDate" to remark.recordedDate.trim().take(16),
+                "recordedDate" to safeDateString(remark.recordedDate),
                 "recordedByName" to remark.recordedByName.trim().ifBlank { "Madrasa Ustad" }.take(80),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -620,6 +625,7 @@ class MadrasaRepository(
             require(fee.amount in 0L..1000000L) { "Amount out of bounds" }
             val ref = db.collection("students").document(student.id).collection("fees").document()
             docPath = ref.path
+            val cleanDue = safeDateString(fee.dueDate)
             val payload = mapOf(
                 "studentId" to student.id,
                 "parentUid" to student.parentUid,
@@ -630,8 +636,8 @@ class MadrasaRepository(
                 "amount" to fee.amount,
                 "currency" to fee.currency.trim().ifBlank { "LKR" }.take(8),
                 "status" to fee.status,
-                "dueDate" to fee.dueDate.trim().take(16),
-                "paidDate" to fee.paidDate.trim().take(16),
+                "dueDate" to cleanDue,
+                "paidDate" to if (fee.status == "PAID") safeDateString(fee.paidDate.ifBlank { cleanDue }) else "",
                 "receiptNo" to fee.receiptNo.trim().take(40),
                 "paymentMethod" to fee.paymentMethod.trim().take(40),
                 "createdAt" to FieldValue.serverTimestamp(),
@@ -655,7 +661,7 @@ class MadrasaRepository(
                 .update(
                     mapOf(
                         "status" to "PAID",
-                        "paidDate" to paidDate.trim().take(16),
+                        "paidDate" to safeDateString(paidDate),
                         "receiptNo" to receiptNo.trim().take(40),
                         "paymentMethod" to "Madrasa Office",
                         "updatedAt" to FieldValue.serverTimestamp()

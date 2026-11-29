@@ -317,9 +317,13 @@ function renderAuth(s) {
   if (state.authError) {
     const code = state.authError.code || "";
     const extraHint = code === "auth/unauthorized-domain"
-      ? `Firebase Console → Authentication → Settings → Authorized domains-இல் <strong>${escapeHtml(host)}</strong> என்பதைச் சேர்க்கவும்.`
+      ? (state.lang === "ta"
+        ? `Firebase Console → Authentication → Settings → Authorized domains-இல் <strong>${escapeHtml(host)}</strong> என்பதைச் சேர்க்கவும்.`
+        : `Add <strong>${escapeHtml(host)}</strong> under Firebase Console → Authentication → Settings → Authorized domains.`)
       : (code.includes("api-key") || code.includes("invalid-api-key")
-        ? `Firebase Web App API Key சரிபார்க்க கீழே உள்ள Web Config பட்டனை பயன்படுத்தலாம்.`
+        ? (state.lang === "ta"
+          ? `Firebase Web App API Key சரிபார்க்க கீழே உள்ள Web Config பட்டனை பயன்படுத்தலாம்.`
+          : `Use the Firebase Web Config button below to check your Web API Key & App ID.`)
         : "");
     authErrHtml = `
       <div class="alert-banner" style="text-align:left; font-size:0.82rem; margin-top:10px;">
@@ -434,7 +438,10 @@ function renderParentBody(s) {
           </div>
         </div>
         ${state.linkRequests.length ? `<div class="glass-card card-pad"><strong>${escapeHtml(s.pendingLinkRequests)}</strong>
-          ${state.linkRequests.map((r) => `<div class="row-between" style="margin-top:8px;"><span>${escapeHtml(r.studentName)} (${escapeHtml(r.admissionNo)})</span><span class="pill pill-neutral">${escapeHtml(r.status)}</span></div>`).join("")}
+          ${state.linkRequests.map((r) => {
+            const cls = r.status === "approved" ? "pill-present" : (r.status === "rejected" ? "pill-absent" : "pill-leave");
+            return `<div class="row-between" style="margin-top:8px;"><span>${escapeHtml(r.studentName)} (${escapeHtml(r.admissionNo)})</span><span class="pill ${cls}">${escapeHtml((r.status || "pending").toUpperCase())}</span></div>`;
+          }).join("")}
         </div>` : ""}
       `;
     }
@@ -684,8 +691,8 @@ function renderStaffBody(s) {
     </div>
     ${state.notices.map((n) => `
       <div class="glass-card card-pad">
-        <div class="row-between"><strong>${escapeHtml(n.title)}</strong>${state.isAdmin ? `<button class="btn btn-outline btn-sm" data-del-notice="${escapeHtml(n.id)}">Delete</button>` : ""}</div>
-        <p style="margin:6px 0 0; font-size:0.86rem;">${escapeHtml(n.body)}</p>
+        <div class="row-between"><strong>${escapeHtml(state.lang === "ta" && n.titleTamil ? n.titleTamil : n.title)}</strong>${state.isAdmin ? `<button class="btn btn-outline btn-sm" data-del-notice="${escapeHtml(n.id)}">Delete</button>` : ""}</div>
+        <p style="margin:6px 0 0; font-size:0.86rem;">${escapeHtml(state.lang === "ta" && n.bodyTamil ? n.bodyTamil : n.body)}</p>
       </div>
     `).join("")}
     <div class="glass-card card-pad row-between">
@@ -817,36 +824,66 @@ function bindEvents() {
   }));
   appEl.querySelectorAll("[data-del-stu]").forEach((b) => b.addEventListener("click", async () => {
     if (!confirm("Delete this student permanently?")) return;
-    await deleteStudent(b.dataset.delStu);
-    showToast("Student deleted");
+    try {
+      await deleteStudent(b.dataset.delStu);
+      showToast("Student deleted");
+    } catch (e) {
+      showToast(e.message || "Delete failed");
+    }
   }));
   appEl.querySelectorAll("[data-att]").forEach((b) => b.addEventListener("click", async () => {
     const [stuId, status] = b.dataset.att.split(":");
     const stu = state.students.find((x) => x.id === stuId);
     if (!stu) return;
-    await markAttendance(state.user.uid, stu, todayKey(), status, "");
-    showToast(`${stu.fullName}: ${status}`);
+    try {
+      await markAttendance(state.user.uid, stu, todayKey(), status, "");
+      showToast(`${stu.fullName}: ${status}`);
+    } catch (e) {
+      showToast(e.message || "Attendance update failed");
+    }
   }));
   appEl.querySelector("#addRecBtn")?.addEventListener("click", () => {
     const stu = selectedStudent();
     if (stu) openRecordModal({ type: state.recSubTab, user: state.user, student: stu, madrasaInfo: state.madrasaInfo, s, showToast });
   });
-  appEl.querySelectorAll("[data-toggle-hw]").forEach((b) => b.addEventListener("click", () => {
+  appEl.querySelectorAll("[data-toggle-hw]").forEach((b) => b.addEventListener("click", async () => {
     const stu = selectedStudent();
-    if (stu) toggleHomework(stu.id, b.dataset.toggleHw, b.dataset.next);
+    if (!stu) return;
+    try {
+      await toggleHomework(stu.id, b.dataset.toggleHw, b.dataset.next);
+    } catch (e) {
+      showToast(e.message || "Update failed");
+    }
   }));
-  appEl.querySelectorAll("[data-pay-fee]").forEach((b) => b.addEventListener("click", () => {
+  appEl.querySelectorAll("[data-pay-fee]").forEach((b) => b.addEventListener("click", async () => {
     const [stuId, feeId] = b.dataset.payFee.split(":");
-    markFeePaid(stuId, feeId, todayKey());
-    showToast("Fee marked Paid");
+    try {
+      await markFeePaid(stuId, feeId, todayKey());
+      showToast("Fee marked Paid");
+    } catch (e) {
+      showToast(e.message || "Payment update failed");
+    }
   }));
   appEl.querySelectorAll("[data-del-rec]").forEach((b) => b.addEventListener("click", async () => {
     const [sub, docId] = b.dataset.delRec.split(":");
     const stu = selectedStudent();
-    if (stu) { await deleteStudentRecord(stu.id, sub, docId); showToast("Record deleted"); }
+    if (!stu) return;
+    try {
+      await deleteStudentRecord(stu.id, sub, docId);
+      showToast("Record deleted");
+    } catch (e) {
+      showToast(e.message || "Delete failed");
+    }
   }));
   appEl.querySelector("#addNoticeBtn")?.addEventListener("click", () => openNoticeModal({ user: state.user, s, showToast }));
-  appEl.querySelectorAll("[data-del-notice]").forEach((b) => b.addEventListener("click", () => deleteNotice(b.dataset.delNotice)));
+  appEl.querySelectorAll("[data-del-notice]").forEach((b) => b.addEventListener("click", async () => {
+    try {
+      await deleteNotice(b.dataset.delNotice);
+      showToast("Notice deleted");
+    } catch (e) {
+      showToast(e.message || "Delete failed");
+    }
+  }));
   appEl.querySelector("#openOfficeBtn")?.addEventListener("click", () => openOfficeModal({ madrasaInfo: state.madrasaInfo, s, showToast }));
   appEl.querySelector("#openBrandingBtn")?.addEventListener("click", () => openBrandingModal({ madrasaInfo: state.madrasaInfo, s, showToast }));
   appEl.querySelector("#openTeamBtn")?.addEventListener("click", () => openTeamModal({ user: state.user, admins: state.admins, staffList: state.staffList, s, showToast }));
@@ -969,6 +1006,18 @@ subscribeAuth(async (user) => {
     state.isStaffEmail = false;
     state.staffMode = false;
     state.students = [];
+    state.selectedStudentId = null;
+    state.attendance = [];
+    state.progress = [];
+    state.exams = [];
+    state.homework = [];
+    state.discipline = [];
+    state.fees = [];
+    state.messages = [];
+    state.chatDraft = "";
+    state.linkRequests = [];
+    state.admins = [];
+    state.staffList = [];
     render();
     return;
   }
