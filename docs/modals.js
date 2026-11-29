@@ -200,6 +200,7 @@ export function openStudentModal({ user, student, madrasaInfo, s, showToast }) {
 }
 
 export function openRecordModal({ type, user, student, madrasaInfo, s, showToast }) {
+  const kind = type === "exams" ? "exam" : (type === "fees" ? "fee" : type);
   const today = todayKey();
   const defaultFeeAmt = madrasaInfo?.defaultMonthlyFee || 2500;
   const defaultCurrency = madrasaInfo?.defaultFeeCurrency || "LKR";
@@ -273,7 +274,7 @@ export function openRecordModal({ type, user, student, madrasaInfo, s, showToast
   };
 
   showModal(`
-    ${bodies[type]}
+    ${bodies[kind] || `<p class="muted">Select a valid record tab first.</p>`}
     <div class="row" style="justify-content:flex-end;">
       <button class="btn btn-outline btn-sm" data-close-modal>${escapeHtml(s.cancelLabel)}</button>
       <button class="btn btn-primary btn-sm" id="recSave">${escapeHtml(s.saveLabel)}</button>
@@ -281,7 +282,7 @@ export function openRecordModal({ type, user, student, madrasaInfo, s, showToast
   `, (root, close) => {
     root.querySelector("#recSave").addEventListener("click", async () => {
       try {
-        if (type === "progress") {
+        if (kind === "progress") {
           const subjectOrSurah = root.querySelector("#recSub").value.trim();
           const currentLesson = root.querySelector("#recLes").value.trim();
           if (!subjectOrSurah || !currentLesson) return showToast("Fill Surah/Subject and Lesson");
@@ -293,7 +294,7 @@ export function openRecordModal({ type, user, student, madrasaInfo, s, showToast
             remarks: root.querySelector("#recRem").value,
             recordedDate: root.querySelector("#recDate").value || today
           });
-        } else if (type === "exam") {
+        } else if (kind === "exam") {
           const examTitle = root.querySelector("#exTitle").value.trim();
           const subject = root.querySelector("#exSub").value.trim();
           if (!examTitle || !subject) return showToast("Fill Exam Title and Subject");
@@ -306,7 +307,7 @@ export function openRecordModal({ type, user, student, madrasaInfo, s, showToast
             teacherRemarks: root.querySelector("#exRem").value,
             examDate: root.querySelector("#exDate").value || today
           });
-        } else if (type === "homework") {
+        } else if (kind === "homework") {
           const title = root.querySelector("#hwTitle").value.trim();
           const subject = root.querySelector("#hwSub").value.trim();
           if (!title || !subject) return showToast("Fill Title and Subject");
@@ -317,7 +318,7 @@ export function openRecordModal({ type, user, student, madrasaInfo, s, showToast
             dueDate: root.querySelector("#hwDue").value || today,
             description: root.querySelector("#hwDesc").value
           });
-        } else if (type === "discipline") {
+        } else if (kind === "discipline") {
           const title = root.querySelector("#diTitle").value.trim();
           if (!title) return showToast("Fill Title");
           await addDiscipline(user.uid, student, {
@@ -328,7 +329,7 @@ export function openRecordModal({ type, user, student, madrasaInfo, s, showToast
             recordedDate: root.querySelector("#diDate").value || today,
             recordedByName: user.displayName || "Madrasa Ustad"
           });
-        } else if (type === "fee") {
+        } else if (kind === "fee") {
           const title = root.querySelector("#feTitle").value.trim();
           const monthLabel = root.querySelector("#feMonth").value.trim();
           if (!title || !monthLabel) return showToast("Fill Fee Title and Month");
